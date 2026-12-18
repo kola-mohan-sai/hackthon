@@ -5,10 +5,23 @@
 <style>
 body{font-family:'Segoe UI',system-ui,sans-serif;margin:0;background:linear-gradient(135deg,#0b1220,#13294b 55%,#0f766e);min-height:100vh;color:#e2e8f0}
 .card{box-shadow:0 20px 50px rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.08)}
-#page1{max-width:480px;margin:24px auto;text-align:left}
+#page1{max-width:440px;margin:24px auto;text-align:left;padding:24px}
 #page1 h3{text-align:center;font-size:22px;margin:6px 0 18px}
 #page1 input,#page1 select{display:block;width:calc(100% - 20px);margin:10px 0;padding:13px;border-radius:10px;font-size:15px}
-#page1 button{padding:12px 18px;border-radius:10px;margin:6px 4px 6px 0}
+#page1 button{padding:13px 18px;border-radius:10px;margin:6px 0;font-size:16px}
+#page1 .full{width:100%}
+#page1 label{display:block;font-size:14px;color:#cbd5e1;margin-top:12px}
+#page1 .tabs{display:flex;gap:8px;margin:16px 0}
+#page1 .tabs button{flex:1;background:#334155}
+#page1 .tabs button.on{background:#2563eb}
+#page1 .step{color:#93c5fd;font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.06em}
+#page1 .msg{padding:12px;border-radius:10px;margin:12px 0;display:none;line-height:1.45}
+#page1 .msg.ok{display:block;background:#14532d;color:#dcfce7}
+#page1 .msg.err{display:block;background:#7f1d1d;color:#fee2e2}
+#page1 .msg.info{display:block;background:#1e3a8a;color:#dbeafe}
+#loginOtp{text-align:center;font-size:24px;letter-spacing:8px;font-weight:700}
+#page1 .linkbtn{background:transparent;color:#93c5fd;width:100%;font-size:14px}
+#page1 .small{font-size:13px;color:#94a3b8;text-align:center;line-height:1.5}
 #page1 button:hover{filter:brightness(1.15)}
 header{padding:20px;text-align:center;background:#1e293b}
 h1{margin:0;font-size:22px} .sub{color:#94a3b8;font-size:13px}
@@ -32,15 +45,53 @@ button.alt{background:#334155} pre{white-space:pre-wrap;font-size:12px;color:#a5
 <header><h1>🏦 Smart Lending &amp; Financial Trust Platform</h1>
 <div class="sub">AI risk scoring · Blockchain records · Smart contracts · IPFS documents</div></header>
 </div><nav id="steps"></nav><main>
-<section class="card" id="page1"><h3>🔐 Welcome to Smart Lending</h3><div class="sub" style="text-align:center">Register with Gmail + phone number, verify OTP, then login</div>
-<input id="name" placeholder="Name (mandatory)"><input id="email" placeholder="Email"><input id="phone" placeholder="Phone number (borrowers only)">
-<input id="password" type="password" placeholder="Password (mandatory)">
+<section class="card" id="page1">
+<h3>🔐 Welcome to Smart Lending</h3>
+<div class="sub" style="text-align:center">Login easily with your phone number and OTP</div>
+<div class="tabs">
+<button id="tabLogin" class="on" onclick="showAuthTab('login')">Phone OTP Login</button>
+<button id="tabRegister" onclick="showAuthTab('register')">Register</button>
+</div>
+<div id="authMsg" class="msg"></div>
+<div id="phoneLoginBox">
+<div id="phoneStep1">
+<div class="step">Step 1 of 2 · Enter phone number</div>
+<label>Phone number</label>
+<input id="loginPhone" type="tel" inputmode="numeric" autocomplete="tel" maxlength="13" placeholder="10-digit phone number">
+<label>I am a</label>
+<select id="loginRole"><option value="borrower">Borrower</option><option value="lender">Lender</option><option value="admin">Platform Administrator</option><option value="auditor">Auditor / Verifier</option></select>
+<button id="sendOtpBtn" class="full" onclick="sendPhoneOtp()">Send OTP by SMS</button>
+<div class="small">OTP will come by SMS to this number.</div>
+</div>
+<div id="phoneStep2" style="display:none">
+<div class="step">Step 2 of 2 · Enter OTP</div>
+<label>6-digit OTP</label>
+<input id="loginOtp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="------">
+<button id="verifyOtpBtn" class="full" onclick="verifyPhoneOtp()">Verify OTP &amp; Login</button>
+<button id="resendBtn" class="linkbtn" onclick="sendPhoneOtp(true)">Resend OTP</button>
+<button class="linkbtn" onclick="changePhone()">Change phone number</button>
+</div>
+<button class="linkbtn" onclick="togglePasswordLogin()">Use Gmail + password instead</button>
+<div id="passwordLoginBox" style="display:none">
+<label>Gmail</label><input id="email" type="email" autocomplete="email" placeholder="yourname@gmail.com">
+<label>Password</label><input id="password" type="password" autocomplete="current-password" placeholder="Password">
+<button class="full" onclick="login()">Login</button>
+</div>
+</div>
+<div id="registerBox" style="display:none">
+<div class="step">New user · Register</div>
+<label>Name</label><input id="name" autocomplete="name" placeholder="Your full name">
+<label>Gmail</label><input id="regEmail" type="email" autocomplete="email" placeholder="yourname@gmail.com">
+<label>Phone number</label><input id="phone" type="tel" inputmode="numeric" autocomplete="tel" maxlength="13" placeholder="10-digit phone number">
+<label>Password</label><input id="regPassword" type="password" autocomplete="new-password" placeholder="Create password">
+<label>I am a</label>
 <select id="role"><option value="borrower">Borrower</option><option value="lender">Lender</option><option value="admin">Platform Administrator</option><option value="auditor">Auditor / Verifier</option></select>
-<button onclick="register()">Register (get OTP)</button><button onclick="login()">Login</button><button class="alt" onclick="loginOtp()">Login with SMS OTP</button><br>
-<input id="otp" placeholder="6-digit OTP code">
-<button onclick="verifyEmail()">Verify OTP</button><br>
-
-<pre id="authOut"></pre><div class="navbtns"><span></span><button onclick="go(2)">Next →</button></div></section>
+<button id="registerBtn" class="full" onclick="register()">Register &amp; Send OTP</button>
+<div class="small">After registration, enter the SMS OTP to login.</div>
+</div>
+<pre id="authOut" style="display:none"></pre>
+<div class="navbtns"><span></span><button onclick="go(2)">Next →</button></div>
+</section>
 
 <section class="card" id="page2"><h3>2. Apply for Loan (Borrower) → AI Risk Result</h3>
 <label>Monthly income ₹<input id="income" type="number" value="45000"></label>
@@ -63,7 +114,7 @@ button.alt{background:#334155} pre{white-space:pre-wrap;font-size:12px;color:#a5
 <section class="card" id="page5"><h3>5. Blockchain Ledger &amp; Tamper Detection</h3>
 <button onclick="loadLedger()">View &amp; Verify Ledger</button>
 <button class="alt" onclick="tamper()">Tamper a Record (test)</button>
-<pre id="ledgerOut"></pre><div class="navbtns"><button class="alt" onclick="go(4)">← Back</button><span></span></div></section>
+<pre id="ledgerOut"></pre><div class="navbtns"><button class="alt" onclick="go(4)">← Back</button><button onclick="go(6)">Next →</button></div></section>
 <section class="card" id="page6"><h3>6. Admin &amp; Auditor</h3>
 <button onclick="adminStats()">View Users, Loans &amp; System Activity (Admin)</button>
 <button class="alt" onclick="loadLedger2()">Verify Loan History (Auditor)</button>
@@ -71,7 +122,7 @@ button.alt{background:#334155} pre{white-space:pre-wrap;font-size:12px;color:#a5
 </main>
 <script>
 let token="";
-const LABELS=['1 Identity', '2 Apply + AI', '3 Dashboard', '4 Documents', '5 Blockchain'];
+const LABELS=['1 Login', '2 Apply + AI', '3 Dashboard', '4 Documents', '5 Blockchain', '6 Admin'];
 function go(n){document.querySelectorAll("section.card").forEach((s,i)=>s.classList.toggle("on",i===n-1));
 document.querySelectorAll("#steps button").forEach((b,i)=>b.classList.toggle("on",i===n-1));
 window.scrollTo(0,0);if(n===3)loadLoans()}
@@ -81,12 +132,56 @@ const H=()=>({"Content-Type":"application/json","Authorization":"Bearer "+token}
 const post=async(u,b)=>{const r=await fetch(u,{method:"POST",headers:H(),body:JSON.stringify(b)});return r.json()};
 const get=async(u)=>{const r=await fetch(u,{headers:H()});return r.json()};
 const show=(id,o)=>document.getElementById(id).textContent=typeof o==="string"?o:JSON.stringify(o,null,2);
-async function register(){show("authOut",await post("/api/register",{name:document.getElementById("name").value,email:document.getElementById("email").value,phone:document.getElementById("phone").value,password:document.getElementById("password").value,role:document.getElementById("role").value}))}
-async function verifyEmail(){const r=await post("/api/verify-email",{email:email.value,code:otp.value});token=r.token||token;show("authOut",r);if(r.token)go(2)}
-async function forgot(){show("authOut",await post("/api/forgot-password",{email:email.value}))}
-async function resetPass(){show("authOut",await post("/api/reset-password",{email:email.value,code:otp.value,new_password:newpass.value}))}
-async function loginOtp(){show("authOut",await post("/api/login-otp",{email:document.getElementById("email").value}))}
-async function login(){const r=await post("/api/login",{email:email.value,password:password.value});token=r.token||"";show("authOut",r);loadLoans()}
+const val=id=>document.getElementById(id).value.trim();
+const cleanPhoneClient=v=>v.replace(/\D/g,"").slice(-10);
+function authMessage(text,type="info"){const m=document.getElementById("authMsg");m.textContent=text;m.className="msg "+type}
+function showAuthTab(tab){
+document.getElementById("phoneLoginBox").style.display=tab==="login"?"block":"none";
+document.getElementById("registerBox").style.display=tab==="register"?"block":"none";
+document.getElementById("tabLogin").classList.toggle("on",tab==="login");
+document.getElementById("tabRegister").classList.toggle("on",tab==="register");
+authMessage(tab==="login"?"Enter your registered phone number.":"Fill all details. OTP will come by SMS.","info")}
+function togglePasswordLogin(){const b=document.getElementById("passwordLoginBox");b.style.display=b.style.display==="none"?"block":"none"}
+function changePhone(){document.getElementById("phoneStep1").style.display="block";document.getElementById("phoneStep2").style.display="none";authMessage("Enter your registered phone number.","info")}
+async function sendPhoneOtp(resend=false){
+const phone=cleanPhoneClient(val("loginPhone")), role=val("loginRole");
+if(phone.length!==10)return authMessage("Please enter a valid 10-digit phone number.","err");
+const btn=document.getElementById(resend?"resendBtn":"sendOtpBtn");btn.disabled=true;btn.textContent="Sending OTP...";
+const r=await post("/api/phone-login-otp",{phone,role});
+btn.disabled=false;btn.textContent=resend?"Resend OTP":"Send OTP by SMS";
+if(r.error)return authMessage(r.error,"err");
+document.getElementById("loginPhone").value=phone;
+document.getElementById("phoneStep1").style.display="none";
+document.getElementById("phoneStep2").style.display="block";
+authMessage(r.message+". Enter it below.","ok");
+document.getElementById("loginOtp").focus()}
+async function verifyPhoneOtp(){
+const phone=cleanPhoneClient(val("loginPhone")), role=val("loginRole"), code=val("loginOtp");
+if(code.length!==6)return authMessage("Please enter the 6-digit OTP.","err");
+const btn=document.getElementById("verifyOtpBtn");btn.disabled=true;btn.textContent="Checking OTP...";
+const r=await post("/api/phone-login-verify",{phone,role,code});
+btn.disabled=false;btn.textContent="Verify OTP & Login";
+if(r.error)return authMessage(r.error,"err");
+token=r.token||"";authMessage(r.message,"ok");loadLoans();setTimeout(()=>go(2),700)}
+async function register(){
+const phone=cleanPhoneClient(val("phone"));
+if(!val("name")||!val("regEmail")||!val("regPassword"))return authMessage("Please fill name, Gmail and password.","err");
+if(phone.length!==10)return authMessage("Please enter a valid 10-digit phone number.","err");
+const btn=document.getElementById("registerBtn");btn.disabled=true;btn.textContent="Registering & sending OTP...";
+const r=await post("/api/register",{name:val("name"),email:val("regEmail"),phone,password:val("regPassword"),role:val("role")});
+btn.disabled=false;btn.textContent="Register & Send OTP";
+if(r.error)return authMessage(r.error,"err");
+document.getElementById("loginPhone").value=phone;
+document.getElementById("loginRole").value=val("role");
+showAuthTab("login");
+document.getElementById("phoneStep1").style.display="none";
+document.getElementById("phoneStep2").style.display="block";
+authMessage(r.message+". Enter it below to login.","ok");
+document.getElementById("loginOtp").focus()}
+async function login(){
+const r=await post("/api/login",{email:val("email"),password:val("password")});
+if(r.error)return authMessage(r.error,"err");
+token=r.token||"";authMessage("Welcome, "+r.name+". You are logged in.","ok");loadLoans();setTimeout(()=>go(2),700)}
 async function apply(){const r=await post("/api/loans/apply",{monthly_income:+income.value,loan_amount:+amount.value,tenure_months:+tenure.value,employment_years:+emp.value,past_repayments_missed:+missed.value,existing_debt_ratio:+debt.value});show("applyOut",r);if(r.loan)docLoan.value=r.loan.id;loadLoans()}
 async function loadLoans(){const r=await get("/api/loans");loans.innerHTML=(r.loans||[]).map(l=>`
 <div class="loan"><b>${l.id}</b> <span class="badge">${l.status}</span>

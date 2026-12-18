@@ -105,6 +105,17 @@ def send_otp_sms(phone, code):
 
 def sha(s): return hashlib.sha256(s.encode()).hexdigest()
 
+def clean_phone(phone):
+    digits = "".join(ch for ch in str(phone or "") if ch.isdigit())
+    return digits[-10:] if len(digits) >= 10 else digits
+
+def find_user_by_phone(phone, role=None):
+    wanted = clean_phone(phone)
+    matches = [u for u in users.values() if clean_phone(u.get("phone", "")) == wanted and wanted]
+    if role:
+        matches = [u for u in matches if u.get("role") == role]
+    return matches[-1] if matches else None
+
 # ---------------- 1. Digital identity ----------------
 def make_identity(email, name, role):
     payload = f"{email}|{name}|{role}|{int(time.time())}"
@@ -263,18 +274,21 @@ class Handler(BaseHTTPRequestHandler):
             d.setdefault("role", "borrower")
             if not d.get("name") or not d.get("password"):
                 return self.send_json({"error": "Name and password are mandatory"}, 400)
+            if len(clean_phone(d.get("phone", ""))) != 10:
+                return self.send_json({"error": "Enter a valid 10-digit phone number"}, 400)
+            d["phone"] = clean_phone(d.get("phone", ""))
             proof = make_identity(d["email"], d["name"], d["role"])
             code = f"{secrets.randbelow(900000)+100000}"
             users[d["email"]] = {"email": d["email"], "name": d["name"], "role": d["role"],
                                  "salt": salt, "pass_hash": sha(salt + d["password"]),
                                  "phone": d.get("phone",""), "identity_proof": proof, "verified": False,
                                  "otp_hash": sha(code), "otp_expiry": int(time.time()) + 600}
-            emailed = send_otp_sms(d.get("phone",""), code) or send_verification_email(d["email"], code)
+            sms_sent = send_otp_sms(d.get("phone",""), code)
             persist()
-            resp = {"message": "Verification code sent to your email" if emailed
-                    else f"OTP sent to your phone {d.get('phone','')}",
-                    "email_sent": emailed, "identity_proof": proof}
-            return self.send_json(resp)
+            if not sms_sent:
+                return self.send_json({"error": "Account created, but OTP SMS could not be sent. Check the phone number and try phone OTP login again.", "sms_sent": False}, 502)
+            return self.send_json({"message": f"OTP sent by SMS to {d.get('phone','')}",
+                                   "sms_sent": True, "identity_proof": proof})
         if path == "/api/verify-email":
             u = users.get(d["email"])
             if not u: return self.send_json({"error": "email not registered"}, 404)
@@ -306,12 +320,42 @@ class Handler(BaseHTTPRequestHandler):
             u["salt"] = secrets.token_hex(8)
             u["pass_hash"] = sha(u["salt"] + d["new_password"]); u["verified"] = True; persist()
             return self.send_json({"message": "Password changed. Now login with new password."})
+        if path == "/api/phone-login-otp":
+            phone = clean_phone(d.get("phone", ""))
+            if len(phone) != 10:
+                return self.send_json({"error": "Enter a valid 10-digit phone number"}, 400)
+            u = find_user_by_phone(phone, d.get("role"))
+            if not u:
+                return self.send_json({"error": "This phone number is not registered for the selected role. Please register first."}, 404)
+            code = f"{secrets.randbelow(900000)+100000}"
+            u["otp_hash"] = sha(code); u["otp_expiry"] = int(time.time()) + 600; persist()
+            if not send_otp_sms(phone, code):
+                return self.send_json({"error": "OTP SMS could not be sent. Please try again.", "sms_sent": False}, 502)
+            return self.send_json({"message": f"OTP sent by SMS to {phone}", "sms_sent": True,
+                                   "name": u["name"], "role": u["role"]})
+        if path == "/api/phone-login-verify":
+            phone = clean_phone(d.get("phone", ""))
+            u = find_user_by_phone(phone, d.get("role"))
+            if not u:
+                return self.send_json({"error": "This phone number is not registered for the selected role."}, 404)
+            if int(time.time()) > u.get("otp_expiry", 0):
+                return self.send_json({"error": "OTP expired. Tap Send OTP again."}, 400)
+            if sha(str(d.get("code", ""))) != u.get("otp_hash"):
+                return self.send_json({"error": "Wrong OTP. Please check and try again."}, 400)
+            u["verified"] = True; u.pop("otp_hash", None); u.pop("otp_expiry", None); persist()
+            add_block("PHONE_OTP_LOGIN", {"did": u["identity_proof"]["did"], "role": u["role"]})
+            token = secrets.token_hex(16); sessions[token] = u["email"]
+            return self.send_json({"message": f"Welcome, {u['name']}. You are logged in.", "token": token,
+                                   "name": u["name"], "role": u["role"],
+                                   "identity_proof": u["identity_proof"]})
         if path == "/api/login-otp":
             u = users.get(d["email"])
             if not u: return self.send_json({"error": "email not registered"}, 404)
             code = f"{secrets.randbelow(900000)+100000}"
             u["otp_hash"] = sha(code); u["otp_expiry"] = int(time.time()) + 600; persist()
             sent = send_otp_sms(u.get("phone",""), code)
+            if not sent:
+                return self.send_json({"error": "OTP SMS could not be sent. Please try again.", "sms_sent": False}, 502)
             return self.send_json({"message": f"OTP sent by SMS to your phone {u.get('phone','')}", "sms_sent": sent})
         if path == "/api/login":
             u = users.get(d["email"])
