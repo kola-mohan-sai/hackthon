@@ -88,9 +88,64 @@ def send_verification_email(email, code):
 
 LAST_SMS_ERROR = ""
 
+def twilio_credentials():
+    sid = (os.getenv("TWILIO_ACCOUNT_SID") or "").strip().strip('"').strip("'")
+    tok = (os.getenv("TWILIO_AUTH_TOKEN") or "").strip().strip('"').strip("'")
+    return sid, tok
+
+def twilio_post(url, fields):
+    global LAST_SMS_ERROR
+    import urllib.request, urllib.parse, urllib.error, base64
+    sid, tok = twilio_credentials()
+    if not (sid and tok):
+        LAST_SMS_ERROR = "Twilio Account SID/Auth Token missing in Render"
+        return None
+    req = urllib.request.Request(url, data=urllib.parse.urlencode(fields).encode())
+    req.add_header("Authorization", "Basic " + base64.b64encode(f"{sid}:{tok}".encode()).decode())
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            LAST_SMS_ERROR = ""
+            return json.loads(resp.read().decode() or "{}")
+    except urllib.error.HTTPError as e:
+        try:
+            detail = json.loads(e.read().decode())
+            LAST_SMS_ERROR = f"Twilio error {detail.get('code', e.code)}: {detail.get('message', 'request rejected')}"
+        except Exception:
+            LAST_SMS_ERROR = f"Twilio HTTP error {e.code}"
+        print(LAST_SMS_ERROR)
+        return None
+    except Exception as e:
+        LAST_SMS_ERROR = f"SMS connection error: {type(e).__name__}"
+        print(LAST_SMS_ERROR)
+        return None
+
+def verify_service_sid():
+    return (os.getenv("TWILIO_VERIFY_SERVICE_SID") or "").strip().strip('"').strip("'")
+
+def start_twilio_verify(phone):
+    service = verify_service_sid()
+    to = phone if phone.startswith("+") else "+91" + phone.lstrip("0")
+    result = twilio_post(f"https://verify.twilio.com/v2/Services/{service}/Verifications",
+                         {"To": to, "Channel": "sms"})
+    return bool(result and result.get("status") in ("pending", "approved"))
+
+def check_twilio_verify(phone, code):
+    service = verify_service_sid()
+    to = phone if phone.startswith("+") else "+91" + phone.lstrip("0")
+    result = twilio_post(f"https://verify.twilio.com/v2/Services/{service}/VerificationCheck",
+                         {"To": to, "Code": str(code)})
+    return bool(result and result.get("status") == "approved")
+
+def otp_is_valid(user, code):
+    if verify_service_sid():
+        return check_twilio_verify(user.get("phone", ""), code)
+    return sha(str(code)) == user.get("otp_hash")
+
 def send_otp_sms(phone, code):
     """Real SMS via Twilio if TWILIO_ACCOUNT_SID/AUTH_TOKEN/FROM_NUMBER env vars set."""
     global LAST_SMS_ERROR
+    if verify_service_sid():
+        return start_twilio_verify(phone)
     sid = (os.getenv("TWILIO_ACCOUNT_SID") or "").strip().strip('"').strip("'")
     tok = (os.getenv("TWILIO_AUTH_TOKEN") or "").strip().strip('"').strip("'")
     frm = (os.getenv("TWILIO_FROM_NUMBER") or "").strip().strip('"').strip("'").replace(" ", "")
@@ -267,6 +322,7 @@ class Handler(BaseHTTPRequestHandler):
                 "email_configured": bool(os.getenv("SMTP_USER") and os.getenv("SMTP_PASS")), "twilio_configured": bool(os.getenv("TWILIO_ACCOUNT_SID") and os.getenv("TWILIO_AUTH_TOKEN") and os.getenv("TWILIO_FROM_NUMBER")),
                 "twilio_sid_format_ok": (os.getenv("TWILIO_ACCOUNT_SID") or "").strip().startswith("AC"),
                 "twilio_from_format_ok": (os.getenv("TWILIO_FROM_NUMBER") or "").strip().replace(" ", "").startswith("+"),
+                "twilio_verify_configured": bool((os.getenv("TWILIO_VERIFY_SERVICE_SID") or "").strip()),
                 "users": len(users), "loans": len(loans), "ledger_blocks": len(ledger)})
         if path == "/api/ledger":
             return self.send_json({"blocks": ledger, "verification": verify_ledger()})
@@ -314,7 +370,7 @@ class Handler(BaseHTTPRequestHandler):
             if not u: return self.send_json({"error": "email not registered"}, 404)
             if int(time.time()) > u.get("otp_expiry", 0):
                 return self.send_json({"error": "code expired, register again"}, 400)
-            if sha(str(d["code"])) != u.get("otp_hash"):
+            if not otp_is_valid(u, d["code"]):
                 return self.send_json({"error": "wrong verification code"}, 400)
             u["verified"] = True; persist()
             add_block("EMAIL_VERIFIED", {"did": u["identity_proof"]["did"], "role": u["role"]})
@@ -335,7 +391,7 @@ class Handler(BaseHTTPRequestHandler):
             if not u: return self.send_json({"error": "email not registered"}, 404)
             if int(time.time()) > u.get("otp_expiry", 0):
                 return self.send_json({"error": "code expired, click Forgot Password again"}, 400)
-            if sha(str(d["code"])) != u.get("otp_hash"):
+            if not otp_is_valid(u, d["code"]):
                 return self.send_json({"error": "wrong reset code"}, 400)
             u["salt"] = secrets.token_hex(8)
             u["pass_hash"] = sha(u["salt"] + d["new_password"]); u["verified"] = True; persist()
@@ -360,7 +416,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({"error": "This phone number is not registered for the selected role."}, 404)
             if int(time.time()) > u.get("otp_expiry", 0):
                 return self.send_json({"error": "OTP expired. Tap Send OTP again."}, 400)
-            if sha(str(d.get("code", ""))) != u.get("otp_hash"):
+            if not otp_is_valid(u, d.get("code", "")):
                 return self.send_json({"error": "Wrong OTP. Please check and try again."}, 400)
             u["verified"] = True; u.pop("otp_hash", None); u.pop("otp_expiry", None); persist()
             add_block("PHONE_OTP_LOGIN", {"did": u["identity_proof"]["did"], "role": u["role"]})
