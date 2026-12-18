@@ -36,7 +36,7 @@ button.alt{background:#334155} pre{white-space:pre-wrap;font-size:12px;color:#a5
 <input id="name" placeholder="Name (mandatory)"><input id="email" placeholder="Email"><input id="phone" placeholder="Phone number (borrowers only)">
 <input id="password" type="password" placeholder="Password (mandatory)">
 <select id="role"><option value="borrower">Borrower</option><option value="lender">Lender</option><option value="admin">Platform Administrator</option><option value="auditor">Auditor / Verifier</option></select>
-<button onclick="register()">Register (get OTP)</button><button onclick="login()">Login</button><br>
+<button onclick="register()">Register (get OTP)</button><button onclick="login()">Login</button><button class="alt" onclick="loginOtp()">Login with SMS OTP</button><br>
 <input id="otp" placeholder="6-digit OTP code">
 <button onclick="verifyEmail()">Verify OTP</button><br>
 
@@ -85,6 +85,7 @@ async function register(){show("authOut",await post("/api/register",{name:docume
 async function verifyEmail(){const r=await post("/api/verify-email",{email:email.value,code:otp.value});token=r.token||token;show("authOut",r);if(r.token)go(2)}
 async function forgot(){show("authOut",await post("/api/forgot-password",{email:email.value}))}
 async function resetPass(){show("authOut",await post("/api/reset-password",{email:email.value,code:otp.value,new_password:newpass.value}))}
+async function loginOtp(){show("authOut",await post("/api/login-otp",{email:document.getElementById("email").value}))}
 async function login(){const r=await post("/api/login",{email:email.value,password:password.value});token=r.token||"";show("authOut",r);loadLoans()}
 async function apply(){const r=await post("/api/loans/apply",{monthly_income:+income.value,loan_amount:+amount.value,tenure_months:+tenure.value,employment_years:+emp.value,past_repayments_missed:+missed.value,existing_debt_ratio:+debt.value});show("applyOut",r);if(r.loan)docLoan.value=r.loan.id;loadLoans()}
 async function loadLoans(){const r=await get("/api/loans");loans.innerHTML=(r.loans||[]).map(l=>`

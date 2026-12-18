@@ -306,6 +306,13 @@ class Handler(BaseHTTPRequestHandler):
             u["salt"] = secrets.token_hex(8)
             u["pass_hash"] = sha(u["salt"] + d["new_password"]); u["verified"] = True; persist()
             return self.send_json({"message": "Password changed. Now login with new password."})
+        if path == "/api/login-otp":
+            u = users.get(d["email"])
+            if not u: return self.send_json({"error": "email not registered"}, 404)
+            code = f"{secrets.randbelow(900000)+100000}"
+            u["otp_hash"] = sha(code); u["otp_expiry"] = int(time.time()) + 600; persist()
+            sent = send_otp_sms(u.get("phone",""), code)
+            return self.send_json({"message": f"OTP sent by SMS to your phone {u.get('phone','')}", "sms_sent": sent})
         if path == "/api/login":
             u = users.get(d["email"])
             if not u or u["pass_hash"] != sha(u["salt"] + d["password"]):
