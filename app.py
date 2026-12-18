@@ -267,6 +267,25 @@ class Handler(BaseHTTPRequestHandler):
             add_block("EMAIL_VERIFIED", {"did": u["identity_proof"]["did"], "role": u["role"]})
             return self.send_json({"message": "Email verified. Now login.",
                                    "identity_proof": u["identity_proof"]})
+        if path == "/api/forgot-password":
+            u = users.get(d["email"])
+            if not u: return self.send_json({"error": "email not registered"}, 404)
+            code = f"{secrets.randbelow(900000)+100000}"
+            u["otp_hash"] = sha(code); u["otp_expiry"] = int(time.time()) + 600; persist()
+            emailed = send_verification_email(d["email"], code)
+            resp = {"message": "Reset code sent to your email" if emailed else "Demo mode: use the reset code shown here", "email_sent": emailed}
+            if not emailed: resp["demo_reset_code"] = code
+            return self.send_json(resp)
+        if path == "/api/reset-password":
+            u = users.get(d["email"])
+            if not u: return self.send_json({"error": "email not registered"}, 404)
+            if int(time.time()) > u.get("otp_expiry", 0):
+                return self.send_json({"error": "code expired, click Forgot Password again"}, 400)
+            if sha(str(d["code"])) != u.get("otp_hash"):
+                return self.send_json({"error": "wrong reset code"}, 400)
+            u["salt"] = secrets.token_hex(8)
+            u["pass_hash"] = sha(u["salt"] + d["new_password"]); u["verified"] = True; persist()
+            return self.send_json({"message": "Password changed. Now login with new password."})
         if path == "/api/login":
             u = users.get(d["email"])
             if not u or u["pass_hash"] != sha(u["salt"] + d["password"]):
