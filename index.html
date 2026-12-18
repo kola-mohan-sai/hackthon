@@ -29,8 +29,8 @@ button.alt{background:#334155} pre{white-space:pre-wrap;font-size:12px;color:#a5
 <div class="sub">AI risk scoring · Blockchain records · Smart contracts · IPFS documents · Demo data only</div></header>
 <nav id="steps"></nav><main>
 <section class="card" id="page1"><h3>🔐 Welcome to Smart Lending</h3><div class="sub" style="text-align:center">Register with Gmail + phone number, verify OTP, then login</div>
-<input id="name" placeholder="Name"><input id="email" placeholder="Email"><input id="phone" placeholder="Phone number (borrowers only)">
-<input id="password" type="password" placeholder="Password">
+<input id="name" placeholder="Name (optional)"><input id="email" placeholder="Email"><input id="phone" placeholder="Phone number (borrowers only)">
+<input id="password" type="password" placeholder="Password (optional)">
 <select id="role"><option value="borrower">Borrower</option><option value="lender">Lender</option></select>
 <button onclick="register()">Register (get OTP)</button><button onclick="login()">Login</button><br>
 <input id="otp" placeholder="6-digit OTP code">
@@ -77,7 +77,7 @@ const post=async(u,b)=>{const r=await fetch(u,{method:"POST",headers:H(),body:JS
 const get=async(u)=>{const r=await fetch(u,{headers:H()});return r.json()};
 const show=(id,o)=>document.getElementById(id).textContent=typeof o==="string"?o:JSON.stringify(o,null,2);
 async function register(){show("authOut",await post("/api/register",{name:name.value,email:email.value,phone:phone.value,password:password.value,role:role.value}))}
-async function verifyEmail(){show("authOut",await post("/api/verify-email",{email:email.value,code:otp.value}))}
+async function verifyEmail(){const r=await post("/api/verify-email",{email:email.value,code:otp.value});token=r.token||token;show("authOut",r);if(r.token)go(2)}
 async function forgot(){show("authOut",await post("/api/forgot-password",{email:email.value}))}
 async function resetPass(){show("authOut",await post("/api/reset-password",{email:email.value,code:otp.value,new_password:newpass.value}))}
 async function login(){const r=await post("/api/login",{email:email.value,password:password.value});token=r.token||"";show("authOut",r);loadLoans()}

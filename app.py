@@ -260,6 +260,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({"error": "Please register with a Gmail address only"}, 400)
             if d["email"] in users: return self.send_json({"error": "already registered"}, 400)
             salt = secrets.token_hex(8)
+            d.setdefault("name", d["email"].split("@")[0]); d.setdefault("password", "otp-login"); d.setdefault("role", "borrower")
             proof = make_identity(d["email"], d["name"], d["role"])
             code = f"{secrets.randbelow(900000)+100000}"
             users[d["email"]] = {"email": d["email"], "name": d["name"], "role": d["role"],
@@ -282,7 +283,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({"error": "wrong verification code"}, 400)
             u["verified"] = True; persist()
             add_block("EMAIL_VERIFIED", {"did": u["identity_proof"]["did"], "role": u["role"]})
-            return self.send_json({"message": "Email verified. Now login.",
+            token = secrets.token_hex(16); sessions[token] = u["email"]
+            return self.send_json({"message": "OTP verified. You are logged in.", "token": token,
+                                   "name": u["name"], "role": u["role"],
                                    "identity_proof": u["identity_proof"]})
         if path == "/api/forgot-password":
             u = users.get(d["email"])
