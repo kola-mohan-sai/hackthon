@@ -41,14 +41,41 @@ button.alt{background:#334155} pre{white-space:pre-wrap;font-size:12px;color:#a5
 .role{border-radius:14px;padding:16px;color:#fff;box-shadow:0 12px 30px rgba(0,0,0,.35)}
 .role b{font-size:17px}.r1{background:linear-gradient(135deg,#2563eb,#06b6d4)}.r2{background:linear-gradient(135deg,#7c3aed,#ec4899)}
 .r3{background:linear-gradient(135deg,#f59e0b,#ef4444)}.r4{background:linear-gradient(135deg,#059669,#84cc16)}
+.journey{display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:8px;max-width:900px;margin:0 auto;padding:0 16px}
+.journey div{background:#16233d;border:1px solid #2b3f63;border-radius:12px;padding:10px;font-size:12px;color:#cbd5e1}
+.journey b{display:block;color:#fff;font-size:13px;margin-bottom:3px}
+.demoGrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.demoGrid button{background:#0f766e}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
+.field label{display:block;color:#cbd5e1;font-size:14px;margin-bottom:5px}
+.field input{width:calc(100% - 20px);padding:12px}
+.summary{background:#0f172a;border:1px solid #334155;border-radius:14px;padding:16px;margin:14px 0;line-height:1.6}
+.statusPill{display:inline-block;padding:4px 10px;border-radius:99px;background:#2563eb;color:#fff;font-size:12px;font-weight:700}
+.timeline{border-left:3px solid #2563eb;margin:12px 0 4px 8px;padding-left:16px}
+.timeline div{position:relative;margin:12px 0;color:#cbd5e1}
+.timeline div:before{content:"";position:absolute;left:-23px;top:4px;width:11px;height:11px;border-radius:50%;background:#38bdf8}
+.msgBox{padding:12px;border-radius:10px;margin:12px 0;display:none;line-height:1.5}
+.msgBox.ok{display:block;background:#14532d;color:#dcfce7}.msgBox.err{display:block;background:#7f1d1d;color:#fee2e2}.msgBox.info{display:block;background:#1e3a8a;color:#dbeafe}
+.riskBar{height:10px;background:#334155;border-radius:99px;overflow:hidden;margin:8px 0}.riskBar span{display:block;height:100%;background:#facc15}
+small{color:#94a3b8} code{word-break:break-all;color:#93c5fd}
 </style></head><body>
 <header><h1>🏦 Smart Lending &amp; Financial Trust Platform</h1>
 <div class="sub">AI risk scoring · Blockchain records · Smart contracts · IPFS documents</div></header>
-</div><nav id="steps"></nav><main>
+</div><nav id="steps"></nav><div class="journey">
+<div><b>1 Identity</b>Borrower & lender login</div><div><b>2 Apply</b>Income, amount, tenure</div>
+<div><b>3 AI Risk</b>Score + reasons</div><div><b>4 Decision</b>Approve / reject</div>
+<div><b>5 Contract</b>Disburse & repay</div><div><b>6 IPFS</b>Agreement CID</div>
+<div><b>7 Blockchain</b>Timeline & verify</div></div><main>
 <section class="card" id="page1">
 <h3>🔐 Welcome to Smart Lending</h3>
 <div class="sub" style="text-align:center">Login easily with Gmail OTP</div>
-<div class="tabs">
+<div class="summary"><b>Demo identity access</b><br><small>For judges: one-click role-based demo login. Gmail OTP is also available below.</small>
+<div class="demoGrid">
+<button onclick="demoLogin('borrower@demo.com')">Demo Borrower</button>
+<button onclick="demoLogin('lender@demo.com')">Demo Lender</button>
+<button onclick="demoLogin('admin@demo.com')">Demo Admin</button>
+<button onclick="demoLogin('auditor@demo.com')">Demo Auditor</button>
+</div></div><div class="tabs">
 <button id="tabLogin" class="on" onclick="showAuthTab('login')">Gmail OTP Login</button>
 <button id="tabRegister" onclick="showAuthTab('register')">Register</button>
 </div>
@@ -113,41 +140,63 @@ button.alt{background:#334155} pre{white-space:pre-wrap;font-size:12px;color:#a5
 <div class="navbtns"><span></span></div>
 </section>
 
-<section class="card" id="page2"><h3>2. Apply for Loan (Borrower) → AI Risk Result</h3>
-<label>Monthly income ₹<input id="income" type="number" value="45000"></label>
-<label>Loan amount ₹<input id="amount" type="number" value="300000"></label>
-<label>Tenure months<input id="tenure" type="number" value="24"></label>
-<label>Employment years<input id="emp" type="number" value="3"></label>
-<label>Missed repayments<input id="missed" type="number" value="1"></label>
-<label>Debt ratio 0–1<input id="debt" type="number" step="0.05" value="0.25"></label>
-<button onclick="apply()">Submit Application</button><pre id="applyOut"></pre><div class="navbtns"><button class="alt" onclick="go(1)">← Back</button></div></section>
+<section class="card" id="page2"><h3>🏦 Personal Loan Application</h3>
+<p class="sub">Like a bank loan app: enter income, repayment history, amount and tenure. AI risk result comes immediately.</p>
+<div class="grid">
+<div class="field"><label>Monthly income (₹)</label><input id="income" type="number" value="45000" oninput="updateEmi()"></div>
+<div class="field"><label>Loan amount (₹)</label><input id="amount" type="number" value="300000" oninput="updateEmi()"></div>
+<div class="field"><label>Tenure (months)</label><input id="tenure" type="number" value="24" oninput="updateEmi()"></div>
+<div class="field"><label>Employment years</label><input id="emp" type="number" value="3"></div>
+<div class="field"><label>Past missed repayments</label><input id="missed" type="number" value="1"></div>
+<div class="field"><label>Existing debt ratio (0–1)</label><input id="debt" type="number" step="0.05" value="0.25"></div>
+</div>
+<div class="summary" id="emiBox"></div>
+<button onclick="apply()">Submit Loan Application</button>
+<div id="applyMsg" class="msgBox"></div><div id="applyOut"></div>
+<div class="navbtns"><button class="alt" onclick="go(1)">← Back</button></div></section>
 
-<section class="card" id="page3"><h3>3. Loans Dashboard — Lender Decision, Smart Contract, Repayment</h3>
-<button onclick="loadLoans()">Refresh Loans</button><div id="loans"></div><div class="navbtns"><button class="alt" onclick="go(2)">← Back</button></div></section>
+<section class="card" id="page3"><h3>3. Loan Dashboard — Decision, Smart Contract & Repayment</h3>
+<p class="sub">Lender/Admin approves or rejects. Try Disburse before approval to show the invalid condition blocked by the smart contract.</p>
+<button onclick="loadLoans()">Refresh Loans</button>
+<div id="dashMsg" class="msgBox"></div><div id="loans"></div>
+<div class="navbtns"><button class="alt" onclick="go(2)">← Back</button></div></section>
 
-<section class="card" id="page4"><h3>4. Loan Agreement → Decentralized Storage (IPFS)</h3>
-<input id="docLoan" placeholder="Loan ID e.g. LOAN-ABC123">
-<input id="docFile" type="file"><button onclick="uploadDoc()">Upload Document</button>
-<button class="alt" onclick="fetchDoc()">Retrieve by CID</button>
-<input id="cid" placeholder="CID" size="40"><pre id="docOut"></pre><div class="navbtns"><button class="alt" onclick="go(3)">← Back</button></div></section>
+<section class="card" id="page4"><h3>4. Loan Agreement → IPFS Storage</h3>
+<p class="sub">Store the sample agreement in decentralized content-addressed storage and save its CID with the loan.</p>
+<label>Loan ID</label><br><input id="docLoan" placeholder="LOAN-ABC123" size="28">
+<button onclick="uploadSampleAgreement()">Store Sample Agreement in IPFS</button>
+<div class="summary"><b>Or upload your own sample file</b><br><input id="docFile" type="file"><button class="alt" onclick="uploadDoc()">Upload Document</button></div>
+<label>Retrieve by CID</label><br><input id="cid" placeholder="bafy..." size="48"><button class="alt" onclick="fetchDoc()">Retrieve Document</button>
+<div id="docMsg" class="msgBox"></div><div id="docOut"></div>
+<div class="navbtns"><button class="alt" onclick="go(3)">← Back</button></div></section>
 
-<section class="card" id="page5"><h3>5. Blockchain Ledger &amp; Tamper Detection</h3>
-<button onclick="loadLedger()">View &amp; Verify Ledger</button>
-<button class="alt" onclick="tamper()">Tamper a Record (test)</button>
-<pre id="ledgerOut"></pre><div class="navbtns"><button class="alt" onclick="go(4)">← Back</button></div></section>
+<section class="card" id="page5"><h3>5. Blockchain Timeline, Verification & Tamper Detection</h3>
+<p class="sub">Every application, AI result, decision, disbursement, repayment and document is hash-linked.</p>
+<button onclick="loadLedger()">Verify Blockchain Ledger</button>
+<button class="alt" onclick="tamper()">Simulate Tampering</button>
+<div id="ledgerMsg" class="msgBox"></div><div id="ledgerOut"></div>
+<div class="navbtns"><button class="alt" onclick="go(4)">← Back</button></div></section>
 <section class="card" id="page6"><h3>6. Admin &amp; Auditor</h3>
 <button onclick="adminStats()">View Users, Loans &amp; System Activity (Admin)</button>
 <button class="alt" onclick="loadLedger2()">Verify Loan History (Auditor)</button>
 <pre id="adminOut"></pre><div class="navbtns"><button class="alt" onclick="go(5)">← Back</button><span></span></div></section>
 </main>
 <script>
-let token="";
+let token="", currentRole="", lastLoanId="";
 const LABELS=['1 Login', '2 Apply + AI', '3 Dashboard', '4 Documents', '5 Blockchain', '6 Admin'];
 function go(n){document.querySelectorAll("section.card").forEach((s,i)=>s.classList.toggle("on",i===n-1));
 document.querySelectorAll("#steps button").forEach((b,i)=>b.classList.toggle("on",i===n-1));
 window.scrollTo(0,0);if(n===3)loadLoans()}
 document.getElementById("steps").innerHTML=LABELS.map((l,i)=>`<button onclick="go(${i+1})">${l}</button>`).join("");
-go(1);
+go(1);updateEmi();
+const money=n=>"₹"+Number(n||0).toLocaleString("en-IN");
+function box(id,text,type="info"){const e=document.getElementById(id);e.textContent=text;e.className="msgBox "+type}
+function updateEmi(){const a=+document.getElementById("amount").value||0,t=+document.getElementById("tenure").value||1,i=+document.getElementById("income").value||1;
+document.getElementById("emiBox").innerHTML=`<b>Estimated monthly EMI:</b> ${money(Math.round(a/t))}<br><small>EMI is ${Math.round((a/t)/i*100)}% of monthly income. Sample data only.</small>`}
+async function demoLogin(email){const r=await post("/api/login",{email,password:"demo123"});
+if(r.error)return authMessage(r.error,"err");
+token=r.token;currentRole=r.role;authMessage(`Logged in as ${r.name} (${r.role}). Identity proof: ${r.identity_proof.did}`,"ok");
+loadLoans();setTimeout(()=>go(r.role==="borrower"?2:r.role==="auditor"||r.role==="admin"?3:3),700)}
 const H=()=>({"Content-Type":"application/json","Authorization":"Bearer "+token});
 const post=async(u,b)=>{const r=await fetch(u,{method:"POST",headers:H(),body:JSON.stringify(b)});return r.json()};
 const get=async(u)=>{const r=await fetch(u,{headers:H()});return r.json()};
@@ -184,7 +233,7 @@ const btn=document.getElementById("verifyGmailOtpBtn");btn.disabled=true;btn.tex
 const r=await post("/api/gmail-login-verify",{email,role,code});
 btn.disabled=false;btn.textContent="Verify OTP & Login";
 if(r.error)return authMessage(r.error,"err");
-token=r.token||"";authMessage(r.message,"ok");loadLoans();setTimeout(()=>go(2),700)}
+token=r.token||"";currentRole=r.role||"";authMessage(r.message,"ok");loadLoans();setTimeout(()=>go(2),700)}
 async function sendPhoneOtp(resend=false){
 const phone=cleanPhoneClient(val("loginPhone")), role=val("loginRole");
 if(phone.length!==10)return authMessage("Please enter a valid 10-digit phone number.","err");
@@ -204,7 +253,7 @@ const btn=document.getElementById("verifyOtpBtn");btn.disabled=true;btn.textCont
 const r=await post("/api/phone-login-verify",{phone,role,code});
 btn.disabled=false;btn.textContent="Verify OTP & Login";
 if(r.error)return authMessage(r.error,"err");
-token=r.token||"";authMessage(r.message,"ok");loadLoans();setTimeout(()=>go(2),700)}
+token=r.token||"";currentRole=r.role||"";authMessage(r.message,"ok");loadLoans();setTimeout(()=>go(2),700)}
 async function register(){
 const phone=cleanPhoneClient(val("phone"));
 if(!val("name")||!val("regEmail")||!val("regPassword"))return authMessage("Please fill name, Gmail and password.","err");
@@ -223,30 +272,73 @@ document.getElementById("gmailOtp").focus()}
 async function login(){
 const r=await post("/api/login",{email:val("email"),password:val("password")});
 if(r.error)return authMessage(r.error,"err");
-token=r.token||"";authMessage("Welcome, "+r.name+". You are logged in.","ok");loadLoans();setTimeout(()=>go(2),700)}
-async function apply(){const r=await post("/api/loans/apply",{monthly_income:+income.value,loan_amount:+amount.value,tenure_months:+tenure.value,employment_years:+emp.value,past_repayments_missed:+missed.value,existing_debt_ratio:+debt.value});show("applyOut",r);if(r.loan)docLoan.value=r.loan.id;loadLoans()}
-async function loadLoans(){const r=await get("/api/loans");loans.innerHTML=(r.loans||[]).map(l=>`
-<div class="loan"><b>${l.id}</b> <span class="badge">${l.status}</span>
-Amount ₹${l.amount} · Outstanding ₹${l.outstanding} · Borrower ${l.borrower}<br>
-AI Risk: <b class="${l.risk.risk_category}">${l.risk.risk_category}</b>
-${JSON.stringify(l.risk.probabilities)}<br><small>Why: ${l.risk.explanation.join("; ")}</small><br>
-${l.document_cid?`Document CID: <code>${l.document_cid}</code><br>`:""}
-<button onclick="decide('${l.id}','approve')">Approve (Lender)</button>
+token=r.token||"";currentRole=r.role||"";authMessage("Welcome, "+r.name+". You are logged in.","ok");loadLoans();setTimeout(()=>go(2),700)}
+async function apply(){
+const r=await post("/api/loans/apply",{monthly_income:+income.value,loan_amount:+amount.value,tenure_months:+tenure.value,employment_years:+emp.value,past_repayments_missed:+missed.value,existing_debt_ratio:+debt.value});
+if(r.error)return box("applyMsg",r.error,"err");
+const l=r.loan;lastLoanId=l.id;document.getElementById("docLoan").value=l.id;
+const p=l.risk.probabilities, score=Math.round((p[l.risk.risk_category]||0)*100);
+box("applyMsg",`Application submitted successfully. Loan ID: ${l.id}`,"ok");
+document.getElementById("applyOut").innerHTML=`<div class="summary"><span class="statusPill">${l.status}</span>
+<h3>AI Risk: <span class="${l.risk.risk_category}">${l.risk.risk_category}</span> (${score}%)</h3>
+<div class="riskBar"><span style="width:${score}%"></span></div>
+Low ${Math.round(p.Low*100)}% · Medium ${Math.round(p.Medium*100)}% · High ${Math.round(p.High*100)}%<br>
+<b>Why:</b> ${l.risk.explanation.join("; ")}<br>
+<small>Trained ML model accuracy: ${Math.round(l.risk.model_accuracy*100)}%. Amount ${money(l.amount)}, tenure ${l.tenure_months} months, estimated EMI ${money(l.estimated_emi)}.</small></div>`;
+loadLoans()}
+async function loadLoans(){const r=await get("/api/loans");
+if(r.error){document.getElementById("loans").innerHTML="Login first to see loans.";return}
+if(r.loans.length)lastLoanId=r.loans[r.loans.length-1].id;
+document.getElementById("loans").innerHTML=r.loans.map(l=>`
+<div class="loan"><b>${l.id}</b> <span class="statusPill">${l.status}</span><br>
+Borrower: ${l.borrower_name||l.borrower}<br>
+Amount <b>${money(l.amount)}</b> · Outstanding <b>${money(l.outstanding)}</b> · Tenure ${l.tenure_months} months · EMI ${money(l.estimated_emi||l.amount/l.tenure_months)}<br>
+AI Risk: <b class="${l.risk.risk_category}">${l.risk.risk_category}</b> — ${l.risk.explanation.join("; ")}<br>
+${l.decision_reason?`Decision reason: ${l.decision_reason}<br>`:""}
+${l.document_cid?`IPFS CID: <code>${l.document_cid}</code><br>`:""}
+<button onclick="decide('${l.id}','approve')">Approve</button>
 <button class="alt" onclick="decide('${l.id}','reject')">Reject</button>
-<button onclick="disburse('${l.id}')">Disburse (Smart Contract)</button>
-<input id="rep-${l.id}" type="number" value="50000" style="width:90px">
-<button onclick="repay('${l.id}')">Repay</button></div>`).join("")||"No loans yet / login first"}
-async function decide(id,decision){alert(JSON.stringify(await post("/api/loans/decision",{loan_id:id,decision,reason:"Reviewed AI risk report"})));loadLoans()}
-async function disburse(id){alert(JSON.stringify(await post("/api/loans/disburse",{loan_id:id})));loadLoans()}
-async function repay(id){alert(JSON.stringify(await post("/api/loans/repay",{loan_id:id,amount:+document.getElementById("rep-"+id).value})));loadLoans()}
-async function uploadDoc(){const f=docFile.files[0];if(!f)return alert("Choose a file");
+<button onclick="disburse('${l.id}')">Disburse</button>
+<input id="rep-${l.id}" type="number" value="50000" style="width:100px">
+<button onclick="repay('${l.id}')">Repay</button>
+<button class="alt" onclick="showTimeline('${l.id}')">Loan Timeline</button>
+<div id="timeline-${l.id}"></div></div>`).join("")||"No loans yet. Login as Demo Borrower and submit an application."}
+async function actionResult(r){box("dashMsg",r.message||r.error||"Done",r.ok?"ok":"err");await loadLoans()}
+async function decide(id,decision){actionResult(await post("/api/loans/decision",{loan_id:id,decision,reason:decision==="approve"?"AI risk reviewed and approved":"AI risk reviewed and rejected"}))}
+async function disburse(id){actionResult(await post("/api/loans/disburse",{loan_id:id}))}
+async function repay(id){actionResult(await post("/api/loans/repay",{loan_id:id,amount:+document.getElementById("rep-"+id).value}))}
+async function showTimeline(id){const r=await get(`/api/loans/${id}/timeline`);
+const el=document.getElementById("timeline-"+id);
+if(r.error){el.innerHTML=r.error;return}
+el.innerHTML=`<div class="timeline">${r.events.map(e=>`<div><b>${e.event.replaceAll("_"," ")}</b><br><small>${new Date(e.time*1000).toLocaleString()} · Block #${e.index} · ${JSON.stringify(e.data)}</small></div>`).join("")}</div>
+<small>Blockchain verification: ${r.verification.valid?"Valid ✓":"Broken at block "+r.verification.broken_at_block}</small>`}
+async function uploadSampleAgreement(){
+const loanId=document.getElementById("docLoan").value.trim()||lastLoanId;
+if(!loanId)return box("docMsg","Apply for a loan first, then store its agreement.","err");
+const text=`SMART LENDING SAMPLE LOAN AGREEMENT\nLoan ID: ${loanId}\nThis is synthetic hackathon data. No real money or banking service is involved.\nBorrower agrees to simulated repayment under smart-contract rules.`;
+const r=await post("/api/document/upload",{name:"sample-loan-agreement.txt",loan_id:loanId,content_base64:btoa(text)});
+if(r.error)return box("docMsg",r.error,"err");
+document.getElementById("cid").value=r.cid;document.getElementById("docLoan").value=loanId;
+box("docMsg",r.message,"ok");
+document.getElementById("docOut").innerHTML=`<div class="summary"><b>IPFS CID:</b> <code>${r.cid}</code><br><small>Saved with loan ${loanId}. Retrieve it below to prove storage.</small></div>`;loadLoans()}
+async function uploadDoc(){const f=docFile.files[0];if(!f)return box("docMsg","Choose a file first.","err");
 const buf=new Uint8Array(await f.arrayBuffer());let bin="";buf.forEach(b=>bin+=String.fromCharCode(b));
 const r=await post("/api/document/upload",{name:f.name,loan_id:docLoan.value,content_base64:btoa(bin)});
-cid.value=r.cid||"";show("docOut",r);loadLoans()}
+if(r.error)return box("docMsg",r.error,"err");
+cid.value=r.cid||"";box("docMsg",r.message,"ok");
+document.getElementById("docOut").innerHTML=`<div class="summary"><b>IPFS CID:</b> <code>${r.cid}</code></div>`;loadLoans()}
 async function fetchDoc(){const r=await get("/api/document/"+cid.value);
-show("docOut",r.error?r:{cid:r.cid,name:r.name,retrieved_text:atob(r.content_base64).slice(0,300)})}
+if(r.error)return box("docMsg",r.error,"err");
+box("docMsg","Document retrieved successfully from IPFS-equivalent storage.","ok");
+document.getElementById("docOut").innerHTML=`<div class="summary"><b>${r.name}</b><br><code>${r.cid}</code><pre>${atob(r.content_base64).slice(0,600)}</pre></div>`}
 async function adminStats(){show("adminOut",await get("/api/admin/stats"))}
 async function loadLedger2(){show("adminOut",await get("/api/ledger"))}
-async function loadLedger(){show("ledgerOut",await get("/api/ledger"))}
-async function tamper(){show("ledgerOut",await post("/api/ledger/tamper-demo",{}))}
+function renderLedger(r){document.getElementById("ledgerOut").innerHTML=
+`<div class="timeline">${r.blocks.map(b=>`<div><b>#${b.index} ${b.event.replaceAll("_"," ")}</b><br><small>${new Date(b.time*1000).toLocaleString()} · ${JSON.stringify(b.data)}<br>Hash: <code>${b.hash.slice(0,24)}...</code></small></div>`).join("")}</div>`}
+async function loadLedger(){const r=await get("/api/ledger");
+box("ledgerMsg",r.verification.valid?`Blockchain verified successfully. ${r.verification.blocks} blocks are valid.`:`Tampering detected at block ${r.verification.broken_at_block}.`,r.verification.valid?"ok":"err");
+renderLedger(r)}
+async function tamper(){const r=await post("/api/ledger/tamper-demo",{});
+if(r.error)return box("ledgerMsg",r.error,"err");
+box("ledgerMsg",`${r.message}. Detection result: broken at block ${r.verification.broken_at_block}. Real ledger valid: ${r.real_ledger.valid}.`,"err")}
 </script></body></html>

@@ -220,14 +220,15 @@ def add_block(event, data):
     persist()
     return block
 
-def verify_ledger():
+def verify_ledger(blocks=None):
+    blocks = ledger if blocks is None else blocks
     prev = "GENESIS"
-    for block in ledger:
+    for block in blocks:
         body = {k: block[k] for k in ("index", "time", "event", "data", "prev_hash")}
         if block["prev_hash"] != prev or block["hash"] != sha(json.dumps(body, sort_keys=True)):
             return {"valid": False, "broken_at_block": block["index"]}
         prev = block["hash"]
-    return {"valid": True, "blocks": len(ledger)}
+    return {"valid": True, "blocks": len(blocks)}
 
 # ---------------- 4. AI/ML risk model ----------------
 def assess_risk(f):
@@ -263,7 +264,7 @@ class LoanContract:
     def __init__(self, loan):
         self.loan = loan
     def approve(self, by_role):
-        if by_role != "lender": return False, "Only lender can approve"
+        if by_role not in ("lender", "admin"): return False, "Only lender/admin can approve"
         if self.loan["status"] != "PENDING": return False, "Loan is not pending"
         self.loan["status"] = "APPROVED"; return True, "Approved by smart contract"
     def disburse(self):
@@ -341,8 +342,20 @@ class Handler(BaseHTTPRequestHandler):
             user = self.current_user()
             if not user: return self.send_json({"error": "login required"}, 401)
             visible = [l for l in loans.values()
-                       if user["role"] == "lender" or l["borrower"] == user["email"]]
-            return self.send_json({"loans": visible})
+                       if user["role"] in ("lender", "admin", "auditor") or l["borrower"] == user["email"]]
+            return self.send_json({"loans": visible, "role": user["role"], "name": user["name"]})
+        if path.startswith("/api/loans/") and path.endswith("/timeline"):
+            user = self.current_user()
+            if not user: return self.send_json({"error": "login required"}, 401)
+            loan_id = path.split("/")[3]
+            loan = loans.get(loan_id)
+            if not loan: return self.send_json({"error": "loan not found"}, 404)
+            if user["role"] == "borrower" and loan["borrower"] != user["email"]:
+                return self.send_json({"error": "not your loan"}, 403)
+            events = [{"index": b["index"], "time": b["time"], "event": b["event"],
+                       "data": b["data"], "hash": b["hash"], "prev_hash": b["prev_hash"]}
+                      for b in ledger if isinstance(b.get("data"), dict) and b["data"].get("loan") == loan_id]
+            return self.send_json({"loan": loan, "events": events, "verification": verify_ledger()})
         if path.startswith("/api/document/"):
             cid = path.split("/")[-1]; data = fetch_document(cid)
             if data is None: return self.send_json({"error": "document not found"}, 404)
@@ -498,8 +511,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({"error": "only borrowers can apply"}, 403)
             risk = assess_risk(d)
             loan_id = "LOAN-" + secrets.token_hex(3).upper()
-            loan = {"id": loan_id, "borrower": user["email"], "amount": d["loan_amount"],
-                    "tenure_months": d["tenure_months"], "status": "PENDING",
+            loan = {"id": loan_id, "borrower": user["email"], "borrower_name": user["name"],
+                    "amount": d["loan_amount"], "monthly_income": d["monthly_income"],
+                    "tenure_months": d["tenure_months"], "employment_years": d["employment_years"],
+                    "past_repayments_missed": d["past_repayments_missed"],
+                    "existing_debt_ratio": d["existing_debt_ratio"],
+                    "estimated_emi": round(d["loan_amount"] / max(1, d["tenure_months"])),
+                    "created_at": int(time.time()), "status": "PENDING",
                     "outstanding": 0, "risk": risk, "document_cid": None, "decision_reason": ""}
             loans[loan_id] = loan
             add_block("LOAN_APPLICATION", {"loan": loan_id, "amount": d["loan_amount"]})
@@ -512,7 +530,8 @@ class Handler(BaseHTTPRequestHandler):
             if d["decision"] == "approve":
                 ok, msg = LoanContract(loan).approve(user["role"])
             else:
-                ok, msg = (user["role"] == "lender" and loan["status"] == "PENDING"), "Rejected"
+                ok = user["role"] in ("lender", "admin") and loan["status"] == "PENDING"
+                msg = "Rejected by lender/admin" if ok else "Rejection blocked: only lender/admin can reject a pending loan"
                 if ok: loan["status"] = "REJECTED"
             loan["decision_reason"] = d.get("reason", "")
             add_block("LENDER_DECISION", {"loan": loan["id"], "decision": d["decision"],
@@ -520,12 +539,20 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json({"ok": ok, "message": msg, "loan": loan})
         if path == "/api/loans/disburse":
             loan = loans.get(d["loan_id"])
-            ok, msg = LoanContract(loan).disburse()
+            if not loan: return self.send_json({"error": "loan not found"}, 404)
+            if user["role"] not in ("lender", "admin"):
+                ok, msg = False, "Disbursement blocked: only lender/admin can disburse"
+            else:
+                ok, msg = LoanContract(loan).disburse()
             add_block("DISBURSEMENT", {"loan": loan["id"], "ok": ok, "message": msg})
             return self.send_json({"ok": ok, "message": msg, "loan": loan})
         if path == "/api/loans/repay":
             loan = loans.get(d["loan_id"])
-            ok, msg = LoanContract(loan).repay(float(d["amount"]))
+            if not loan: return self.send_json({"error": "loan not found"}, 404)
+            if user["role"] == "borrower" and loan["borrower"] != user["email"]:
+                ok, msg = False, "Repayment blocked: this is not your loan"
+            else:
+                ok, msg = LoanContract(loan).repay(float(d["amount"]))
             add_block("REPAYMENT", {"loan": loan["id"], "amount": d["amount"],
                                     "ok": ok, "message": msg})
             return self.send_json({"ok": ok, "message": msg, "loan": loan})
@@ -535,13 +562,17 @@ class Handler(BaseHTTPRequestHandler):
             if d.get("loan_id") in loans: loans[d["loan_id"]]["document_cid"] = cid
             add_block("DOCUMENT_STORED", {"cid": cid, "name": d["name"],
                                           "loan": d.get("loan_id")})
-            return self.send_json({"cid": cid, "name": d["name"], "size": len(content)})
+            return self.send_json({"cid": cid, "name": d["name"], "size": len(content),
+                                   "message": "Agreement stored in IPFS-equivalent content-addressed storage",
+                                   "loan_id": d.get("loan_id")})
         if path == "/api/ledger/tamper-demo":
             if len(ledger) < 2: return self.send_json({"error": "need 2+ blocks"}, 400)
-            ledger[1]["data"] = {"tampered": True}   # simulate an attacker edit
-            result = verify_ledger()
-            return self.send_json({"message": "Block 1 was secretly edited",
-                                   "verification": result})
+            import copy
+            simulated = copy.deepcopy(ledger)
+            simulated[1]["data"] = {"tampered": True}
+            result = verify_ledger(simulated)
+            return self.send_json({"message": "Tamper simulation: Block 1 was secretly edited in a copy; real ledger is unchanged",
+                                   "verification": result, "real_ledger": verify_ledger()})
         return self.send_json({"error": "not found"}, 404)
 
 if __name__ == "__main__":
