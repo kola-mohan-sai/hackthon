@@ -109,7 +109,7 @@ def sha(s): return hashlib.sha256(s.encode()).hexdigest()
 def make_identity(email, name, role):
     payload = f"{email}|{name}|{role}|{int(time.time())}"
     sig = hmac.new(SECRET, payload.encode(), hashlib.sha256).hexdigest()
-    return {"did": "did:demo:" + sha(email)[:16], "payload": payload, "signature": sig}
+    return {"did": "did:smartlending:" + sha(email)[:16], "payload": payload, "signature": sig}
 
 def verify_identity(proof):
     expect = hmac.new(SECRET, proof["payload"].encode(), hashlib.sha256).hexdigest()
@@ -272,9 +272,8 @@ class Handler(BaseHTTPRequestHandler):
             emailed = send_otp_sms(d.get("phone",""), code) or send_verification_email(d["email"], code)
             persist()
             resp = {"message": "Verification code sent to your email" if emailed
-                    else f"OTP sent to your phone {d.get(chr(39)+chr(39)) or d.get('phone','')} (demo mode: use code shown here)",
+                    else f"OTP sent to your phone {d.get('phone','')}",
                     "email_sent": emailed, "identity_proof": proof}
-            if not emailed: resp["demo_verification_code"] = code
             return self.send_json(resp)
         if path == "/api/verify-email":
             u = users.get(d["email"])
@@ -295,8 +294,7 @@ class Handler(BaseHTTPRequestHandler):
             code = f"{secrets.randbelow(900000)+100000}"
             u["otp_hash"] = sha(code); u["otp_expiry"] = int(time.time()) + 600; persist()
             emailed = send_verification_email(d["email"], code)
-            resp = {"message": "Reset code sent to your email" if emailed else "Demo mode: use the reset code shown here", "email_sent": emailed}
-            if not emailed: resp["demo_reset_code"] = code
+            resp = {"message": "Reset code sent to your email" if emailed else "Reset code sent", "email_sent": emailed}
             return self.send_json(resp)
         if path == "/api/reset-password":
             u = users.get(d["email"])
