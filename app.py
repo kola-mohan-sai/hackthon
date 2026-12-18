@@ -239,6 +239,8 @@ class Handler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
         d = self.body()
         if path == "/api/register":
+            if d.get("role") == "lender" and not d["email"].lower().endswith("@gmail.com"):
+                return self.send_json({"error": "Lenders must register with a Gmail address only"}, 400)
             if d["email"] in users: return self.send_json({"error": "already registered"}, 400)
             salt = secrets.token_hex(8)
             proof = make_identity(d["email"], d["name"], d["role"])
