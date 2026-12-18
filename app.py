@@ -254,7 +254,8 @@ def assess_risk(f):
     emi = f["loan_amount"] / max(1, f["tenure_months"])
     if emi / max(1, f["monthly_income"]) > 0.4:
         reasons.append("monthly instalment is high compared with income")
-    return {"risk_category": LABELS[cls],
+    risk_score = round((probs[1] * 50 + probs[2] * 100))
+    return {"risk_category": LABELS[cls], "risk_score": risk_score,
             "probabilities": {LABELS[i]: round(probs[i], 3) for i in range(3)},
             "explanation": reasons, "model_accuracy": MODEL["test_accuracy"]}
 
@@ -517,6 +518,12 @@ class Handler(BaseHTTPRequestHandler):
                     "past_repayments_missed": d["past_repayments_missed"],
                     "existing_debt_ratio": d["existing_debt_ratio"],
                     "estimated_emi": round(d["loan_amount"] / max(1, d["tenure_months"])),
+                    "age": d.get("age"), "employment_type": d.get("employment_type", "Salaried"),
+                    "monthly_expenses": d.get("monthly_expenses", 0), "existing_loan_amount": d.get("existing_loan_amount", 0),
+                    "credit_score": d.get("credit_score", 700), "bank_balance": d.get("bank_balance", 0),
+                    "loan_purpose": d.get("loan_purpose", "Personal"),
+                    "debt_to_income_ratio": round((d.get("monthly_expenses", 0) + d.get("existing_loan_amount", 0) / 12) / max(1, d["monthly_income"]), 2),
+                    "disposable_income": max(0, d["monthly_income"] - d.get("monthly_expenses", 0)),
                     "created_at": int(time.time()), "status": "PENDING",
                     "outstanding": 0, "risk": risk, "document_cid": None, "decision_reason": ""}
             loans[loan_id] = loan

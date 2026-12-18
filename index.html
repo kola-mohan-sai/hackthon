@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Smart Lending & Financial Trust Platform</title>
+<title>Smart Lending Platform — AI Digital Loan Management</title>
 <style>
 body{font-family:'Segoe UI',system-ui,sans-serif;margin:0;background:linear-gradient(135deg,#0b1220,#13294b 55%,#0f766e);min-height:100vh;color:#e2e8f0}
 .card{box-shadow:0 20px 50px rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.08)}
@@ -59,8 +59,8 @@ button.alt{background:#334155} pre{white-space:pre-wrap;font-size:12px;color:#a5
 .riskBar{height:10px;background:#334155;border-radius:99px;overflow:hidden;margin:8px 0}.riskBar span{display:block;height:100%;background:#facc15}
 small{color:#94a3b8} code{word-break:break-all;color:#93c5fd}
 </style></head><body>
-<header><h1>🏦 Smart Lending &amp; Financial Trust Platform</h1>
-<div class="sub">AI risk scoring · Blockchain records · Smart contracts · IPFS documents</div></header>
+<header><h1>🏦 SMART LENDING PLATFORM</h1>
+<div class="sub">AI-Based Digital Loan Management System Using Blockchain, Smart Contracts and IPFS</div></header>
 </div><nav id="steps"></nav><div class="journey">
 <div><b>1 Identity</b>Borrower & lender login</div><div><b>2 Apply</b>Income, amount, tenure</div>
 <div><b>3 AI Risk</b>Score + reasons</div><div><b>4 Decision</b>Approve / reject</div>
@@ -137,6 +137,8 @@ small{color:#94a3b8} code{word-break:break-all;color:#93c5fd}
 <label>Name</label><input id="name" autocomplete="name" placeholder="Your full name">
 <label>Gmail</label><input id="regEmail" type="email" autocomplete="email" placeholder="yourname@gmail.com">
 <label>Phone number</label><input id="phone" type="tel" inputmode="numeric" autocomplete="tel" maxlength="13" placeholder="10-digit phone number">
+<label>Confirm password</label><input id="regConfirm" type="password" placeholder="Confirm password">
+<label>Address</label><input id="regAddress" placeholder="Your address">
 <label>Password</label><input id="regPassword" type="password" autocomplete="new-password" placeholder="Create password">
 <label>I am a</label>
 <select id="role"><option value="borrower">Borrower</option><option value="lender">Lender</option><option value="admin">Platform Administrator</option><option value="auditor">Auditor / Verifier</option></select>
@@ -156,6 +158,13 @@ small{color:#94a3b8} code{word-break:break-all;color:#93c5fd}
 <div class="field"><label>Employment years</label><input id="emp" type="number" value="3"></div>
 <div class="field"><label>Past missed repayments</label><input id="missed" type="number" value="1"></div>
 <div class="field"><label>Existing debt ratio (0–1)</label><input id="debt" type="number" step="0.05" value="0.25"></div>
+<div class="field"><label>Age</label><input id="age" type="number" value="28"></div>
+<div class="field"><label>Employment type</label><input id="empType" value="Salaried"></div>
+<div class="field"><label>Monthly expenses (₹)</label><input id="expenses" type="number" value="18000" oninput="updateEmi()"></div>
+<div class="field"><label>Existing loan amount (₹)</label><input id="existingLoan" type="number" value="50000"></div>
+<div class="field"><label>Credit score (sample)</label><input id="credit" type="number" value="720"></div>
+<div class="field"><label>Bank balance (₹)</label><input id="balance" type="number" value="85000"></div>
+<div class="field"><label>Loan purpose</label><input id="purpose" value="Home improvement"></div>
 </div>
 <div class="summary" id="emiBox"></div>
 <button onclick="apply()">Submit Loan Application</button>
@@ -164,7 +173,7 @@ small{color:#94a3b8} code{word-break:break-all;color:#93c5fd}
 
 <section class="card" id="page3"><h3>3. Loan Dashboard — Decision, Smart Contract & Repayment</h3>
 <p class="sub">Lender/Admin approves or rejects. Try Disburse before approval to show the invalid condition blocked by the smart contract.</p>
-<button onclick="loadLoans()">Refresh Loans</button>
+<button onclick="loadLoans()">Refresh Loans</button><div id="dashStats" class="summary"></div><canvas id="riskChart" width="520" height="180" style="max-width:100%;background:#0f172a;border-radius:12px"></canvas>
 <div id="dashMsg" class="msgBox"></div><div id="loans"></div>
 <div class="navbtns"><button class="alt" onclick="go(2)">← Back</button><button onclick="nextPage(3)">Next →</button></div></section>
 
@@ -190,7 +199,7 @@ small{color:#94a3b8} code{word-break:break-all;color:#93c5fd}
 </main>
 <script>
 let token="", currentRole="", lastLoanId="";
-const LABELS=['1 Identity', '2 Apply + AI', '3 Dashboard', '4 Documents', '5 Blockchain', '6 Admin'];
+const LABELS=['🏠 Identity / Login','📝 Loan Application + AI Risk','📊 Borrower / Lender Dashboard','📄 IPFS Agreement','⛓ Blockchain History','🛡 Admin Dashboard'];
 async function nextPage(n){if(!token){await demoLogin("borrower@demo.com");}go(n+1);}
 function go(n){document.querySelectorAll("section.card").forEach((s,i)=>s.classList.toggle("on",i===n-1));
 document.querySelectorAll("#steps button").forEach((b,i)=>b.classList.toggle("on",i===n-1));
@@ -282,19 +291,23 @@ const r=await post("/api/login",{email:val("email"),password:val("password")});
 if(r.error)return authMessage(r.error,"err");
 token=r.token||"";currentRole=r.role||"";authMessage("Welcome, "+r.name+". You are logged in.","ok");loadLoans();setTimeout(()=>go(2),700)}
 async function apply(){
-const r=await post("/api/loans/apply",{monthly_income:+income.value,loan_amount:+amount.value,tenure_months:+tenure.value,employment_years:+emp.value,past_repayments_missed:+missed.value,existing_debt_ratio:+debt.value});
+const r=await post("/api/loans/apply",{monthly_income:+income.value,loan_amount:+amount.value,tenure_months:+tenure.value,employment_years:+emp.value,past_repayments_missed:+missed.value,existing_debt_ratio:+debt.value,age:+age.value,employment_type:empType.value,monthly_expenses:+expenses.value,existing_loan_amount:+existingLoan.value,credit_score:+credit.value,bank_balance:+balance.value,loan_purpose:purpose.value});
 if(r.error)return box("applyMsg",r.error,"err");
 const l=r.loan;lastLoanId=l.id;document.getElementById("docLoan").value=l.id;
-const p=l.risk.probabilities, score=Math.round((p[l.risk.risk_category]||0)*100);
+const p=l.risk.probabilities, score=l.risk.risk_score??Math.round((p.Medium*50+p.High*100));
 box("applyMsg",`Application submitted successfully. Loan ID: ${l.id}`,"ok");
 document.getElementById("applyOut").innerHTML=`<div class="summary"><span class="statusPill">${l.status}</span>
-<h3>AI Risk: <span class="${l.risk.risk_category}">${l.risk.risk_category}</span> (${score}%)</h3>
+<h3>AI Risk Category: <span class="${l.risk.risk_category}">${l.risk.risk_category.toUpperCase()} RISK</span> · Risk Score: ${score}/100</h3>
 <div class="riskBar"><span style="width:${score}%"></span></div>
 Low ${Math.round(p.Low*100)}% · Medium ${Math.round(p.Medium*100)}% · High ${Math.round(p.High*100)}%<br>
 <b>Why:</b> ${l.risk.explanation.join("; ")}<br>
-<small>Trained ML model accuracy: ${Math.round(l.risk.model_accuracy*100)}%. Amount ${money(l.amount)}, tenure ${l.tenure_months} months, estimated EMI ${money(l.estimated_emi)}.</small></div>`;
+<small>Debt-to-income ratio: ${l.debt_to_income_ratio} · Disposable income: ${money(l.disposable_income)} · Purpose: ${l.loan_purpose}<br><small>Synthetic dataset, educational demo only. Lender makes final decision. Model accuracy: ${Math.round(l.risk.model_accuracy*100)}%. Amount ${money(l.amount)}, tenure ${l.tenure_months} months, estimated EMI ${money(l.estimated_emi)}.</small></div>`;
 loadLoans()}
-async function loadLoans(){const r=await get("/api/loans");
+async function loadLoans(){const r=await get("/api/loans");const ls=r.loans||[];
+const cnt=s=>ls.filter(l=>l.status===s).length;
+document.getElementById("dashStats").innerHTML=`<b>Dashboard:</b> Total applications ${ls.length} · Pending ${cnt("PENDING")} · Approved ${cnt("APPROVED")} · Rejected ${cnt("REJECTED")} · Disbursed/Repaying ${cnt("DISBURSED")+cnt("REPAYING")} · Completed ${cnt("CLOSED")} · Total amount ${money(ls.reduce((s,l)=>s+l.amount,0))}`;
+const c=document.getElementById("riskChart"),x=c.getContext("2d");x.clearRect(0,0,520,180);x.fillStyle="#e2e8f0";x.font="14px sans-serif";x.fillText("Risk distribution",16,22);
+[["Low","#4ade80"],["Medium","#facc15"],["High","#f87171"]].forEach((d,i)=>{const n=ls.filter(l=>l.risk.risk_category===d[0]).length;x.fillStyle=d[1];x.fillRect(90,45+i*42,Math.max(4,n*55),24);x.fillStyle="#e2e8f0";x.fillText(d[0]+" "+n,16,63+i*42)});
 if(r.error){document.getElementById("loans").innerHTML="Login first to see loans.";return}
 if(r.loans.length)lastLoanId=r.loans[r.loans.length-1].id;
 document.getElementById("loans").innerHTML=r.loans.map(l=>`
