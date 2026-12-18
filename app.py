@@ -260,7 +260,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({"error": "Please register with a Gmail address only"}, 400)
             if d["email"] in users: return self.send_json({"error": "already registered"}, 400)
             salt = secrets.token_hex(8)
-            d.setdefault("name", d["email"].split("@")[0]); d.setdefault("password", "otp-login"); d.setdefault("role", "borrower")
+            d.setdefault("role", "borrower")
+            if not d.get("name") or not d.get("password"):
+                return self.send_json({"error": "Name and password are mandatory"}, 400)
             proof = make_identity(d["email"], d["name"], d["role"])
             code = f"{secrets.randbelow(900000)+100000}"
             users[d["email"]] = {"email": d["email"], "name": d["name"], "role": d["role"],

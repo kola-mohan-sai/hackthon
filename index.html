@@ -31,22 +31,24 @@ button.alt{background:#334155} pre{white-space:pre-wrap;font-size:12px;color:#a5
 </style></head><body>
 <header><h1>🏦 Smart Lending &amp; Financial Trust Platform</h1>
 <div class="sub">AI risk scoring · Blockchain records · Smart contracts · IPFS documents · Demo data only</div></header>
-<div class="roles">
-<div class="role r1"><b>👤 Borrower</b><br>Creates a demo profile, submits a loan application and views its status.</div>
+<div style="max-width:900px;margin:12px auto;padding:0 16px">
+<h4>👤 Borrower: creates a demo profile, submits a loan application and views its status.</h4>
+<h4>🏦 Lender / Financial Institution: reviews applications, views risk indicators and makes a simulated decision.</h4>
+<h4>🛠️ Platform Administrator: manages demo users, loan products and system activity.</h4>
+<h4>🔍 Auditor / Verifier: checks the history of a loan and verifies that recorded events have not been altered.</h4>
+</div>
 <div class="role r2"><b>🏦 Lender / Financial Institution</b><br>Reviews applications, views risk indicators and makes a simulated decision.</div>
 <div class="role r3"><b>🛠️ Platform Administrator</b><br>Manages demo users, loan products and system activity.</div>
 <div class="role r4"><b>🔍 Auditor / Verifier</b><br>Checks the history of a loan and verifies that recorded events have not been altered.</div>
 </div><nav id="steps"></nav><main>
 <section class="card" id="page1"><h3>🔐 Welcome to Smart Lending</h3><div class="sub" style="text-align:center">Register with Gmail + phone number, verify OTP, then login</div>
-<input id="name" placeholder="Name (optional)"><input id="email" placeholder="Email"><input id="phone" placeholder="Phone number (borrowers only)">
-<input id="password" type="password" placeholder="Password (optional)">
+<input id="name" placeholder="Name (mandatory)"><input id="email" placeholder="Email"><input id="phone" placeholder="Phone number (borrowers only)">
+<input id="password" type="password" placeholder="Password (mandatory)">
 <select id="role"><option value="borrower">Borrower</option><option value="lender">Lender</option><option value="admin">Platform Administrator</option><option value="auditor">Auditor / Verifier</option></select>
 <button onclick="register()">Register (get OTP)</button><button onclick="login()">Login</button><br>
 <input id="otp" placeholder="6-digit OTP code">
 <button onclick="verifyEmail()">Verify OTP</button><br>
-<button class="alt" onclick="forgot()">Forgot Password</button>
-<input id="newpass" type="password" placeholder="New password">
-<button class="alt" onclick="resetPass()">Reset Password (code above)</button>
+
 <div class="sub">Demo: borrower@demo.com / demo123 &nbsp;·&nbsp; lender@demo.com / demo123</div>
 <pre id="authOut"></pre><div class="navbtns"><span></span><button onclick="go(2)">Next →</button></div></section>
 
