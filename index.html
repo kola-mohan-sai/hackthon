@@ -6,7 +6,11 @@
 body{font-family:system-ui,sans-serif;margin:0;background:#0f172a;color:#e2e8f0}
 header{padding:20px;text-align:center;background:#1e293b}
 h1{margin:0;font-size:22px} .sub{color:#94a3b8;font-size:13px}
-main{max-width:900px;margin:auto;padding:16px;display:grid;gap:16px}
+main{max-width:900px;margin:auto;padding:16px}
+nav{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin:14px}
+nav button{background:#334155} nav button.on{background:#2563eb}
+section.card{display:none} section.card.on{display:block}
+.navbtns{display:flex;justify-content:space-between;margin-top:14px}
 .card{background:#1e293b;border-radius:12px;padding:16px}
 input,select,button{padding:9px;margin:4px;border-radius:8px;border:1px solid #475569;background:#0f172a;color:#e2e8f0}
 button{background:#2563eb;border:0;cursor:pointer;font-weight:600}
@@ -17,8 +21,8 @@ button.alt{background:#334155} pre{white-space:pre-wrap;font-size:12px;color:#a5
 </style></head><body>
 <header><h1>🏦 Smart Lending &amp; Financial Trust Platform</h1>
 <div class="sub">AI risk scoring · Blockchain records · Smart contracts · IPFS documents · Demo data only</div></header>
-<main>
-<section class="card"><h3>1. Digital Identity — Register / Login</h3>
+<nav id="steps"></nav><main>
+<section class="card" id="page1"><h3>1. Digital Identity — Register / Login</h3>
 <input id="name" placeholder="Name"><input id="email" placeholder="Email"><input id="phone" placeholder="Phone number (borrowers only)">
 <input id="password" type="password" placeholder="Password">
 <select id="role"><option value="borrower">Borrower</option><option value="lender">Lender</option></select>
@@ -26,33 +30,39 @@ button.alt{background:#334155} pre{white-space:pre-wrap;font-size:12px;color:#a5
 <input id="otp" placeholder="6-digit email verification code">
 <button onclick="verifyEmail()">Verify Email</button>
 <div class="sub">Demo: borrower@demo.com / demo123 &nbsp;·&nbsp; lender@demo.com / demo123</div>
-<pre id="authOut"></pre></section>
+<pre id="authOut"></pre><div class="navbtns"><span></span><button onclick="go(2)">Next →</button></div></section>
 
-<section class="card"><h3>2. Apply for Loan (Borrower) → AI Risk Result</h3>
+<section class="card" id="page2"><h3>2. Apply for Loan (Borrower) → AI Risk Result</h3>
 <label>Monthly income ₹<input id="income" type="number" value="45000"></label>
 <label>Loan amount ₹<input id="amount" type="number" value="300000"></label>
 <label>Tenure months<input id="tenure" type="number" value="24"></label>
 <label>Employment years<input id="emp" type="number" value="3"></label>
 <label>Missed repayments<input id="missed" type="number" value="1"></label>
 <label>Debt ratio 0–1<input id="debt" type="number" step="0.05" value="0.25"></label>
-<button onclick="apply()">Submit Application</button><pre id="applyOut"></pre></section>
+<button onclick="apply()">Submit Application</button><pre id="applyOut"></pre><div class="navbtns"><button class="alt" onclick="go(1)">← Back</button><button onclick="go(3)">Next →</button></div></section>
 
-<section class="card"><h3>3. Loans Dashboard — Lender Decision, Smart Contract, Repayment</h3>
-<button onclick="loadLoans()">Refresh Loans</button><div id="loans"></div></section>
+<section class="card" id="page3"><h3>3. Loans Dashboard — Lender Decision, Smart Contract, Repayment</h3>
+<button onclick="loadLoans()">Refresh Loans</button><div id="loans"></div><div class="navbtns"><button class="alt" onclick="go(2)">← Back</button><button onclick="go(4)">Next →</button></div></section>
 
-<section class="card"><h3>4. Loan Agreement → Decentralized Storage (IPFS)</h3>
+<section class="card" id="page4"><h3>4. Loan Agreement → Decentralized Storage (IPFS)</h3>
 <input id="docLoan" placeholder="Loan ID e.g. LOAN-ABC123">
 <input id="docFile" type="file"><button onclick="uploadDoc()">Upload Document</button>
 <button class="alt" onclick="fetchDoc()">Retrieve by CID</button>
-<input id="cid" placeholder="CID" size="40"><pre id="docOut"></pre></section>
+<input id="cid" placeholder="CID" size="40"><pre id="docOut"></pre><div class="navbtns"><button class="alt" onclick="go(3)">← Back</button><button onclick="go(5)">Next →</button></div></section>
 
-<section class="card"><h3>5. Blockchain Ledger &amp; Tamper Detection</h3>
+<section class="card" id="page5"><h3>5. Blockchain Ledger &amp; Tamper Detection</h3>
 <button onclick="loadLedger()">View &amp; Verify Ledger</button>
 <button class="alt" onclick="tamper()">Demo: Tamper a Record</button>
-<pre id="ledgerOut"></pre></section>
+<pre id="ledgerOut"></pre><div class="navbtns"><button class="alt" onclick="go(4)">← Back</button><span></span></div></section>
 </main>
 <script>
 let token="";
+const LABELS=['1 Identity', '2 Apply + AI', '3 Dashboard', '4 Documents', '5 Blockchain'];
+function go(n){document.querySelectorAll("section.card").forEach((s,i)=>s.classList.toggle("on",i===n-1));
+document.querySelectorAll("#steps button").forEach((b,i)=>b.classList.toggle("on",i===n-1));
+window.scrollTo(0,0);if(n===3)loadLoans()}
+document.getElementById("steps").innerHTML=LABELS.map((l,i)=>`<button onclick="go(${i+1})">${l}</button>`).join("");
+go(1);
 const H=()=>({"Content-Type":"application/json","Authorization":"Bearer "+token});
 const post=async(u,b)=>{const r=await fetch(u,{method:"POST",headers:H(),body:JSON.stringify(b)});return r.json()};
 const get=async(u)=>{const r=await fetch(u,{headers:H()});return r.json()};
