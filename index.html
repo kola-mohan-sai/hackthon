@@ -110,7 +110,7 @@ button.alt{background:#334155} pre{white-space:pre-wrap;font-size:12px;color:#a5
 <div class="small">After registration, enter the Gmail OTP to login.</div>
 </div>
 <pre id="authOut" style="display:none"></pre>
-<div class="navbtns"><span></span><button onclick="go(2)">Next →</button></div>
+<div class="navbtns"><span></span></div>
 </section>
 
 <section class="card" id="page2"><h3>2. Apply for Loan (Borrower) → AI Risk Result</h3>
@@ -120,21 +120,21 @@ button.alt{background:#334155} pre{white-space:pre-wrap;font-size:12px;color:#a5
 <label>Employment years<input id="emp" type="number" value="3"></label>
 <label>Missed repayments<input id="missed" type="number" value="1"></label>
 <label>Debt ratio 0–1<input id="debt" type="number" step="0.05" value="0.25"></label>
-<button onclick="apply()">Submit Application</button><pre id="applyOut"></pre><div class="navbtns"><button class="alt" onclick="go(1)">← Back</button><button onclick="go(3)">Next →</button></div></section>
+<button onclick="apply()">Submit Application</button><pre id="applyOut"></pre><div class="navbtns"><button class="alt" onclick="go(1)">← Back</button></div></section>
 
 <section class="card" id="page3"><h3>3. Loans Dashboard — Lender Decision, Smart Contract, Repayment</h3>
-<button onclick="loadLoans()">Refresh Loans</button><div id="loans"></div><div class="navbtns"><button class="alt" onclick="go(2)">← Back</button><button onclick="go(4)">Next →</button></div></section>
+<button onclick="loadLoans()">Refresh Loans</button><div id="loans"></div><div class="navbtns"><button class="alt" onclick="go(2)">← Back</button></div></section>
 
 <section class="card" id="page4"><h3>4. Loan Agreement → Decentralized Storage (IPFS)</h3>
 <input id="docLoan" placeholder="Loan ID e.g. LOAN-ABC123">
 <input id="docFile" type="file"><button onclick="uploadDoc()">Upload Document</button>
 <button class="alt" onclick="fetchDoc()">Retrieve by CID</button>
-<input id="cid" placeholder="CID" size="40"><pre id="docOut"></pre><div class="navbtns"><button class="alt" onclick="go(3)">← Back</button><button onclick="go(5)">Next →</button></div></section>
+<input id="cid" placeholder="CID" size="40"><pre id="docOut"></pre><div class="navbtns"><button class="alt" onclick="go(3)">← Back</button></div></section>
 
 <section class="card" id="page5"><h3>5. Blockchain Ledger &amp; Tamper Detection</h3>
 <button onclick="loadLedger()">View &amp; Verify Ledger</button>
 <button class="alt" onclick="tamper()">Tamper a Record (test)</button>
-<pre id="ledgerOut"></pre><div class="navbtns"><button class="alt" onclick="go(4)">← Back</button><button onclick="go(6)">Next →</button></div></section>
+<pre id="ledgerOut"></pre><div class="navbtns"><button class="alt" onclick="go(4)">← Back</button></div></section>
 <section class="card" id="page6"><h3>6. Admin &amp; Auditor</h3>
 <button onclick="adminStats()">View Users, Loans &amp; System Activity (Admin)</button>
 <button class="alt" onclick="loadLedger2()">Verify Loan History (Auditor)</button>
