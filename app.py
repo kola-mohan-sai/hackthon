@@ -72,19 +72,30 @@ def load_state():
         elif k == "documents": documents.update(data)
 load_state()
 
+LAST_EMAIL_ERROR = ""
+
 def send_verification_email(email, code):
-    """Real email via SMTP if configured (SMTP_HOST/USER/PASS env vars).
-    Without SMTP (hackathon demo), returns False and the code is shown on screen."""
-    host, user, pw = os.getenv("SMTP_HOST"), os.getenv("SMTP_USER"), os.getenv("SMTP_PASS")
-    if not (host and user and pw):
+    """Send OTP through Gmail SMTP using SMTP_USER and SMTP_PASS (App Password)."""
+    global LAST_EMAIL_ERROR
+    host = (os.getenv("SMTP_HOST") or "smtp.gmail.com").strip()
+    user = (os.getenv("SMTP_USER") or "").strip()
+    pw = (os.getenv("SMTP_PASS") or "").replace(" ", "").strip()
+    if not (user and pw):
+        LAST_EMAIL_ERROR = "Gmail OTP is not set up in Render. Add SMTP_USER and SMTP_PASS."
         return False
     msg = EmailMessage()
-    msg["Subject"] = "Your Smart Lending verification code"
+    msg["Subject"] = "Your Smart Lending OTP"
     msg["From"], msg["To"] = user, email
-    msg.set_content(f"Welcome to Smart Lending Platform.\nYour verification code is: {code}\nIt expires in 10 minutes.")
-    with smtplib.SMTP(host, int(os.getenv("SMTP_PORT", "587"))) as smtp:
-        smtp.starttls(); smtp.login(user, pw); smtp.send_message(msg)
-    return True
+    msg.set_content(f"Welcome to Smart Lending Platform.\nYour OTP is: {code}\nIt expires in 10 minutes. Do not share it with anyone.")
+    try:
+        with smtplib.SMTP(host, int(os.getenv("SMTP_PORT", "587")), timeout=20) as smtp:
+            smtp.starttls(); smtp.login(user, pw); smtp.send_message(msg)
+        LAST_EMAIL_ERROR = ""
+        return True
+    except Exception as e:
+        LAST_EMAIL_ERROR = f"Gmail could not send OTP ({type(e).__name__}). Check SMTP_USER and Gmail App Password in Render."
+        print(LAST_EMAIL_ERROR)
+        return False
 
 LAST_SMS_ERROR = ""
 
@@ -359,12 +370,12 @@ class Handler(BaseHTTPRequestHandler):
                                  "salt": salt, "pass_hash": sha(salt + d["password"]),
                                  "phone": d.get("phone",""), "identity_proof": proof, "verified": False,
                                  "otp_hash": sha(code), "otp_expiry": int(time.time()) + 600}
-            sms_sent = send_otp_sms(d.get("phone",""), code)
+            email_sent = send_verification_email(d["email"], code)
             persist()
-            if not sms_sent:
-                return self.send_json({"error": "Account created, but OTP SMS could not be sent. " + LAST_SMS_ERROR, "sms_sent": False}, 502)
-            return self.send_json({"message": f"OTP sent by SMS to {d.get('phone','')}",
-                                   "sms_sent": True, "identity_proof": proof})
+            if not email_sent:
+                return self.send_json({"error": "Account created, but Gmail OTP could not be sent. " + LAST_EMAIL_ERROR, "email_sent": False}, 502)
+            return self.send_json({"message": f"OTP sent to your Gmail {d['email']}",
+                                   "email_sent": True, "identity_proof": proof})
         if path == "/api/verify-email":
             u = users.get(d["email"])
             if not u: return self.send_json({"error": "email not registered"}, 404)
@@ -396,6 +407,34 @@ class Handler(BaseHTTPRequestHandler):
             u["salt"] = secrets.token_hex(8)
             u["pass_hash"] = sha(u["salt"] + d["new_password"]); u["verified"] = True; persist()
             return self.send_json({"message": "Password changed. Now login with new password."})
+        if path == "/api/gmail-login-otp":
+            email = str(d.get("email", "")).strip().lower()
+            if not email.endswith("@gmail.com"):
+                return self.send_json({"error": "Please enter a Gmail address."}, 400)
+            u = users.get(email)
+            if not u or (d.get("role") and u.get("role") != d.get("role")):
+                return self.send_json({"error": "This Gmail is not registered for the selected role. Please register first."}, 404)
+            code = f"{secrets.randbelow(900000)+100000}"
+            u["otp_hash"] = sha(code); u["otp_expiry"] = int(time.time()) + 600; persist()
+            if not send_verification_email(email, code):
+                return self.send_json({"error": LAST_EMAIL_ERROR, "email_sent": False}, 502)
+            return self.send_json({"message": f"OTP sent to your Gmail {email}", "email_sent": True,
+                                   "name": u["name"], "role": u["role"]})
+        if path == "/api/gmail-login-verify":
+            email = str(d.get("email", "")).strip().lower()
+            u = users.get(email)
+            if not u or (d.get("role") and u.get("role") != d.get("role")):
+                return self.send_json({"error": "This Gmail is not registered for the selected role."}, 404)
+            if int(time.time()) > u.get("otp_expiry", 0):
+                return self.send_json({"error": "OTP expired. Tap Send OTP again."}, 400)
+            if sha(str(d.get("code", ""))) != u.get("otp_hash"):
+                return self.send_json({"error": "Wrong OTP. Please check your Gmail and try again."}, 400)
+            u["verified"] = True; u.pop("otp_hash", None); u.pop("otp_expiry", None); persist()
+            add_block("GMAIL_OTP_LOGIN", {"did": u["identity_proof"]["did"], "role": u["role"]})
+            token = secrets.token_hex(16); sessions[token] = u["email"]
+            return self.send_json({"message": f"Welcome, {u['name']}. You are logged in.", "token": token,
+                                   "name": u["name"], "role": u["role"],
+                                   "identity_proof": u["identity_proof"]})
         if path == "/api/phone-login-otp":
             phone = clean_phone(d.get("phone", ""))
             if len(phone) != 10:

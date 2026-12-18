@@ -19,7 +19,7 @@ body{font-family:'Segoe UI',system-ui,sans-serif;margin:0;background:linear-grad
 #page1 .msg.ok{display:block;background:#14532d;color:#dcfce7}
 #page1 .msg.err{display:block;background:#7f1d1d;color:#fee2e2}
 #page1 .msg.info{display:block;background:#1e3a8a;color:#dbeafe}
-#loginOtp{text-align:center;font-size:24px;letter-spacing:8px;font-weight:700}
+#gmailOtp,#loginOtp{text-align:center;font-size:24px;letter-spacing:8px;font-weight:700}
 #page1 .linkbtn{background:transparent;color:#93c5fd;width:100%;font-size:14px}
 #page1 .small{font-size:13px;color:#94a3b8;text-align:center;line-height:1.5}
 #page1 button:hover{filter:brightness(1.15)}
@@ -47,13 +47,33 @@ button.alt{background:#334155} pre{white-space:pre-wrap;font-size:12px;color:#a5
 </div><nav id="steps"></nav><main>
 <section class="card" id="page1">
 <h3>🔐 Welcome to Smart Lending</h3>
-<div class="sub" style="text-align:center">Login easily with your phone number and OTP</div>
+<div class="sub" style="text-align:center">Login easily with Gmail OTP</div>
 <div class="tabs">
-<button id="tabLogin" class="on" onclick="showAuthTab('login')">Phone OTP Login</button>
+<button id="tabLogin" class="on" onclick="showAuthTab('login')">Gmail OTP Login</button>
 <button id="tabRegister" onclick="showAuthTab('register')">Register</button>
 </div>
 <div id="authMsg" class="msg"></div>
-<div id="phoneLoginBox">
+<div id="gmailLoginBox">
+<div id="gmailStep1">
+<div class="step">Step 1 of 2 · Enter Gmail</div>
+<label>Gmail address</label>
+<input id="loginEmail" type="email" autocomplete="email" placeholder="yourname@gmail.com">
+<label>I am a</label>
+<select id="gmailRole"><option value="borrower">Borrower</option><option value="lender">Lender</option><option value="admin">Platform Administrator</option><option value="auditor">Auditor / Verifier</option></select>
+<button id="sendGmailOtpBtn" class="full" onclick="sendGmailOtp()">Send OTP to Gmail</button>
+<div class="small">OTP will come to your Gmail inbox.</div>
+</div>
+<div id="gmailStep2" style="display:none">
+<div class="step">Step 2 of 2 · Enter OTP</div>
+<label>6-digit OTP from Gmail</label>
+<input id="gmailOtp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="------">
+<button id="verifyGmailOtpBtn" class="full" onclick="verifyGmailOtp()">Verify OTP &amp; Login</button>
+<button id="resendGmailBtn" class="linkbtn" onclick="sendGmailOtp(true)">Resend OTP</button>
+<button class="linkbtn" onclick="changeGmail()">Change Gmail</button>
+</div>
+<button class="linkbtn" onclick="togglePhoneLogin()">Use phone OTP instead</button>
+</div>
+<div id="phoneLoginBox" style="display:none">
 <div id="phoneStep1">
 <div class="step">Step 1 of 2 · Enter phone number</div>
 <label>Phone number</label>
@@ -87,7 +107,7 @@ button.alt{background:#334155} pre{white-space:pre-wrap;font-size:12px;color:#a5
 <label>I am a</label>
 <select id="role"><option value="borrower">Borrower</option><option value="lender">Lender</option><option value="admin">Platform Administrator</option><option value="auditor">Auditor / Verifier</option></select>
 <button id="registerBtn" class="full" onclick="register()">Register &amp; Send OTP</button>
-<div class="small">After registration, enter the SMS OTP to login.</div>
+<div class="small">After registration, enter the Gmail OTP to login.</div>
 </div>
 <pre id="authOut" style="display:none"></pre>
 <div class="navbtns"><span></span><button onclick="go(2)">Next →</button></div>
@@ -136,13 +156,35 @@ const val=id=>document.getElementById(id).value.trim();
 const cleanPhoneClient=v=>v.replace(/\D/g,"").slice(-10);
 function authMessage(text,type="info"){const m=document.getElementById("authMsg");m.textContent=text;m.className="msg "+type}
 function showAuthTab(tab){
-document.getElementById("phoneLoginBox").style.display=tab==="login"?"block":"none";
+document.getElementById("gmailLoginBox").style.display=tab==="login"?"block":"none";
+document.getElementById("phoneLoginBox").style.display="none";
 document.getElementById("registerBox").style.display=tab==="register"?"block":"none";
 document.getElementById("tabLogin").classList.toggle("on",tab==="login");
 document.getElementById("tabRegister").classList.toggle("on",tab==="register");
-authMessage(tab==="login"?"Enter your registered phone number.":"Fill all details. OTP will come by SMS.","info")}
+authMessage(tab==="login"?"Enter your registered Gmail.":"Fill all details. OTP will come to your Gmail.","info")}
 function togglePasswordLogin(){const b=document.getElementById("passwordLoginBox");b.style.display=b.style.display==="none"?"block":"none"}
 function changePhone(){document.getElementById("phoneStep1").style.display="block";document.getElementById("phoneStep2").style.display="none";authMessage("Enter your registered phone number.","info")}
+function togglePhoneLogin(){const b=document.getElementById("phoneLoginBox");b.style.display=b.style.display==="none"?"block":"none"}
+function changeGmail(){document.getElementById("gmailStep1").style.display="block";document.getElementById("gmailStep2").style.display="none";authMessage("Enter your registered Gmail.","info")}
+async function sendGmailOtp(resend=false){
+const email=val("loginEmail").toLowerCase(), role=val("gmailRole");
+if(!email.endsWith("@gmail.com"))return authMessage("Please enter a valid Gmail address.","err");
+const btn=document.getElementById(resend?"resendGmailBtn":"sendGmailOtpBtn");btn.disabled=true;btn.textContent="Sending OTP...";
+const r=await post("/api/gmail-login-otp",{email,role});
+btn.disabled=false;btn.textContent=resend?"Resend OTP":"Send OTP to Gmail";
+if(r.error)return authMessage(r.error,"err");
+document.getElementById("gmailStep1").style.display="none";
+document.getElementById("gmailStep2").style.display="block";
+authMessage(r.message+". Check inbox and spam.","ok");
+document.getElementById("gmailOtp").focus()}
+async function verifyGmailOtp(){
+const email=val("loginEmail").toLowerCase(), role=val("gmailRole"), code=val("gmailOtp");
+if(code.length!==6)return authMessage("Please enter the 6-digit OTP from Gmail.","err");
+const btn=document.getElementById("verifyGmailOtpBtn");btn.disabled=true;btn.textContent="Checking OTP...";
+const r=await post("/api/gmail-login-verify",{email,role,code});
+btn.disabled=false;btn.textContent="Verify OTP & Login";
+if(r.error)return authMessage(r.error,"err");
+token=r.token||"";authMessage(r.message,"ok");loadLoans();setTimeout(()=>go(2),700)}
 async function sendPhoneOtp(resend=false){
 const phone=cleanPhoneClient(val("loginPhone")), role=val("loginRole");
 if(phone.length!==10)return authMessage("Please enter a valid 10-digit phone number.","err");
@@ -171,13 +213,13 @@ const btn=document.getElementById("registerBtn");btn.disabled=true;btn.textConte
 const r=await post("/api/register",{name:val("name"),email:val("regEmail"),phone,password:val("regPassword"),role:val("role")});
 btn.disabled=false;btn.textContent="Register & Send OTP";
 if(r.error)return authMessage(r.error,"err");
-document.getElementById("loginPhone").value=phone;
-document.getElementById("loginRole").value=val("role");
+document.getElementById("loginEmail").value=val("regEmail").toLowerCase();
+document.getElementById("gmailRole").value=val("role");
 showAuthTab("login");
-document.getElementById("phoneStep1").style.display="none";
-document.getElementById("phoneStep2").style.display="block";
+document.getElementById("gmailStep1").style.display="none";
+document.getElementById("gmailStep2").style.display="block";
 authMessage(r.message+". Enter it below to login.","ok");
-document.getElementById("loginOtp").focus()}
+document.getElementById("gmailOtp").focus()}
 async function login(){
 const r=await post("/api/login",{email:val("email"),password:val("password")});
 if(r.error)return authMessage(r.error,"err");
