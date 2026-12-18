@@ -24,14 +24,23 @@ button.alt{background:#334155} pre{white-space:pre-wrap;font-size:12px;color:#a5
 .loan{border:1px solid #475569;border-radius:10px;padding:12px;margin:8px 0}
 .badge{padding:2px 8px;border-radius:99px;background:#334155;font-size:12px}
 .Low{color:#4ade80}.Medium{color:#facc15}.High{color:#f87171}
+.roles{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:16px auto;max-width:900px;padding:0 16px}
+.role{border-radius:14px;padding:16px;color:#fff;box-shadow:0 12px 30px rgba(0,0,0,.35)}
+.role b{font-size:17px}.r1{background:linear-gradient(135deg,#2563eb,#06b6d4)}.r2{background:linear-gradient(135deg,#7c3aed,#ec4899)}
+.r3{background:linear-gradient(135deg,#f59e0b,#ef4444)}.r4{background:linear-gradient(135deg,#059669,#84cc16)}
 </style></head><body>
 <header><h1>🏦 Smart Lending &amp; Financial Trust Platform</h1>
 <div class="sub">AI risk scoring · Blockchain records · Smart contracts · IPFS documents · Demo data only</div></header>
-<nav id="steps"></nav><main>
+<div class="roles">
+<div class="role r1"><b>👤 Borrower</b><br>Creates a demo profile, submits a loan application and views its status.</div>
+<div class="role r2"><b>🏦 Lender / Financial Institution</b><br>Reviews applications, views risk indicators and makes a simulated decision.</div>
+<div class="role r3"><b>🛠️ Platform Administrator</b><br>Manages demo users, loan products and system activity.</div>
+<div class="role r4"><b>🔍 Auditor / Verifier</b><br>Checks the history of a loan and verifies that recorded events have not been altered.</div>
+</div><nav id="steps"></nav><main>
 <section class="card" id="page1"><h3>🔐 Welcome to Smart Lending</h3><div class="sub" style="text-align:center">Register with Gmail + phone number, verify OTP, then login</div>
 <input id="name" placeholder="Name (optional)"><input id="email" placeholder="Email"><input id="phone" placeholder="Phone number (borrowers only)">
 <input id="password" type="password" placeholder="Password (optional)">
-<select id="role"><option value="borrower">Borrower</option><option value="lender">Lender</option></select>
+<select id="role"><option value="borrower">Borrower</option><option value="lender">Lender</option><option value="admin">Platform Administrator</option><option value="auditor">Auditor / Verifier</option></select>
 <button onclick="register()">Register (get OTP)</button><button onclick="login()">Login</button><br>
 <input id="otp" placeholder="6-digit OTP code">
 <button onclick="verifyEmail()">Verify OTP</button><br>
@@ -63,6 +72,10 @@ button.alt{background:#334155} pre{white-space:pre-wrap;font-size:12px;color:#a5
 <button onclick="loadLedger()">View &amp; Verify Ledger</button>
 <button class="alt" onclick="tamper()">Demo: Tamper a Record</button>
 <pre id="ledgerOut"></pre><div class="navbtns"><button class="alt" onclick="go(4)">← Back</button><span></span></div></section>
+<section class="card" id="page6"><h3>6. Admin &amp; Auditor</h3>
+<button onclick="adminStats()">View Users, Loans &amp; System Activity (Admin)</button>
+<button class="alt" onclick="loadLedger2()">Verify Loan History (Auditor)</button>
+<pre id="adminOut"></pre><div class="navbtns"><button class="alt" onclick="go(5)">← Back</button><span></span></div></section>
 </main>
 <script>
 let token="";
@@ -102,6 +115,8 @@ const r=await post("/api/document/upload",{name:f.name,loan_id:docLoan.value,con
 cid.value=r.cid||"";show("docOut",r);loadLoans()}
 async function fetchDoc(){const r=await get("/api/document/"+cid.value);
 show("docOut",r.error?r:{cid:r.cid,name:r.name,retrieved_text:atob(r.content_base64).slice(0,300)})}
+async function adminStats(){show("adminOut",await get("/api/admin/stats"))}
+async function loadLedger2(){show("adminOut",await get("/api/ledger"))}
 async function loadLedger(){show("ledgerOut",await get("/api/ledger"))}
 async function tamper(){show("ledgerOut",await post("/api/ledger/tamper-demo",{}))}
 </script></body></html>

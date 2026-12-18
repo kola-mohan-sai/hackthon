@@ -318,6 +318,15 @@ class Handler(BaseHTTPRequestHandler):
         user = self.current_user()
         if not user: return self.send_json({"error": "login required"}, 401)
 
+        if path == "/api/admin/stats":
+            if user["role"] not in ("admin", "auditor"):
+                return self.send_json({"error": "only admin/auditor can view"}, 403)
+            return self.send_json({"users": len(users), "loans": len(loans),
+                "ledger_blocks": len(ledger), "documents": len(documents),
+                "user_list": [{"email": u["email"], "name": u["name"], "role": u["role"],
+                               "phone": u.get("phone",""), "verified": u.get("verified", False)}
+                              for u in users.values()],
+                "loan_statuses": [l["status"] for l in loans.values()]})
         if path == "/api/loans/apply":
             if user["role"] != "borrower":
                 return self.send_json({"error": "only borrowers can apply"}, 403)
@@ -372,7 +381,7 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     # demo accounts so judges can log in immediately
     for email, name, role in [("borrower@demo.com", "Demo Borrower", "borrower"),
-                              ("lender@demo.com", "Demo Lender", "lender")]:
+                              ("lender@demo.com", "Demo Lender", "lender"), ("admin@demo.com", "Demo Admin", "admin"), ("auditor@demo.com", "Demo Auditor", "auditor")]:
         salt = secrets.token_hex(8)
         users[email] = {"email": email, "name": name, "role": role, "salt": salt,
                         "pass_hash": sha(salt + "demo123"),
