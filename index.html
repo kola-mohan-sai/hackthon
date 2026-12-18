@@ -144,7 +144,7 @@ small{color:#94a3b8} code{word-break:break-all;color:#93c5fd}
 <div class="small">After registration, enter the Gmail OTP to login.</div>
 </div>
 <pre id="authOut" style="display:none"></pre>
-<div class="navbtns"><span></span></div>
+<div class="navbtns"><span></span><button onclick="nextPage(1)">Next →</button></div>
 </section>
 
 <section class="card" id="page2"><h3>🏦 Personal Loan Application</h3>
@@ -160,13 +160,13 @@ small{color:#94a3b8} code{word-break:break-all;color:#93c5fd}
 <div class="summary" id="emiBox"></div>
 <button onclick="apply()">Submit Loan Application</button>
 <div id="applyMsg" class="msgBox"></div><div id="applyOut"></div>
-<div class="navbtns"><button class="alt" onclick="go(1)">← Back</button></div></section>
+<div class="navbtns"><button class="alt" onclick="go(1)">← Back</button><button onclick="nextPage(2)">Next →</button></div></section>
 
 <section class="card" id="page3"><h3>3. Loan Dashboard — Decision, Smart Contract & Repayment</h3>
 <p class="sub">Lender/Admin approves or rejects. Try Disburse before approval to show the invalid condition blocked by the smart contract.</p>
 <button onclick="loadLoans()">Refresh Loans</button>
 <div id="dashMsg" class="msgBox"></div><div id="loans"></div>
-<div class="navbtns"><button class="alt" onclick="go(2)">← Back</button></div></section>
+<div class="navbtns"><button class="alt" onclick="go(2)">← Back</button><button onclick="nextPage(3)">Next →</button></div></section>
 
 <section class="card" id="page4"><h3>4. Loan Agreement → IPFS Storage</h3>
 <p class="sub">Store the sample agreement in decentralized content-addressed storage and save its CID with the loan.</p>
@@ -175,14 +175,14 @@ small{color:#94a3b8} code{word-break:break-all;color:#93c5fd}
 <div class="summary"><b>Or upload your own sample file</b><br><input id="docFile" type="file"><button class="alt" onclick="uploadDoc()">Upload Document</button></div>
 <label>Retrieve by CID</label><br><input id="cid" placeholder="bafy..." size="48"><button class="alt" onclick="fetchDoc()">Retrieve Document</button>
 <div id="docMsg" class="msgBox"></div><div id="docOut"></div>
-<div class="navbtns"><button class="alt" onclick="go(3)">← Back</button></div></section>
+<div class="navbtns"><button class="alt" onclick="go(3)">← Back</button><button onclick="nextPage(4)">Next →</button></div></section>
 
 <section class="card" id="page5"><h3>5. Blockchain Timeline, Verification & Tamper Detection</h3>
 <p class="sub">Every application, AI result, decision, disbursement, repayment and document is hash-linked.</p>
 <button onclick="loadLedger()">Verify Blockchain Ledger</button>
 <button class="alt" onclick="tamper()">Simulate Tampering</button>
 <div id="ledgerMsg" class="msgBox"></div><div id="ledgerOut"></div>
-<div class="navbtns"><button class="alt" onclick="go(4)">← Back</button></div></section>
+<div class="navbtns"><button class="alt" onclick="go(4)">← Back</button><button onclick="nextPage(5)">Next →</button></div></section>
 <section class="card" id="page6"><h3>6. Admin &amp; Auditor</h3>
 <button onclick="adminStats()">View Users, Loans &amp; System Activity (Admin)</button>
 <button class="alt" onclick="loadLedger2()">Verify Loan History (Auditor)</button>
@@ -191,6 +191,7 @@ small{color:#94a3b8} code{word-break:break-all;color:#93c5fd}
 <script>
 let token="", currentRole="", lastLoanId="";
 const LABELS=['1 Identity', '2 Apply + AI', '3 Dashboard', '4 Documents', '5 Blockchain', '6 Admin'];
+async function nextPage(n){if(!token){await demoLogin("borrower@demo.com");}go(n+1);}
 function go(n){document.querySelectorAll("section.card").forEach((s,i)=>s.classList.toggle("on",i===n-1));
 document.querySelectorAll("#steps button").forEach((b,i)=>b.classList.toggle("on",i===n-1));
 window.scrollTo(0,0);if(n===3)loadLoans()}
