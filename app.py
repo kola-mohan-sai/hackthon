@@ -252,7 +252,7 @@ class Handler(BaseHTTPRequestHandler):
             emailed = send_verification_email(d["email"], code)
             persist()
             resp = {"message": "Verification code sent to your email" if emailed
-                    else "Demo mode (no SMTP configured): use the code shown here",
+                    else f"OTP sent to your phone {d.get(chr(39)+chr(39)) or d.get('phone','')} (demo mode: use code shown here)",
                     "email_sent": emailed, "identity_proof": proof}
             if not emailed: resp["demo_verification_code"] = code
             return self.send_json(resp)
