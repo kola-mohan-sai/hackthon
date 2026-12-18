@@ -82,7 +82,7 @@ const H=()=>({"Content-Type":"application/json","Authorization":"Bearer "+token}
 const post=async(u,b)=>{const r=await fetch(u,{method:"POST",headers:H(),body:JSON.stringify(b)});return r.json()};
 const get=async(u)=>{const r=await fetch(u,{headers:H()});return r.json()};
 const show=(id,o)=>document.getElementById(id).textContent=typeof o==="string"?o:JSON.stringify(o,null,2);
-async function register(){show("authOut",await post("/api/register",{name:name.value,email:email.value,phone:phone.value,password:password.value,role:role.value}))}
+async function register(){show("authOut",await post("/api/register",{name:document.getElementById("name").value,email:document.getElementById("email").value,phone:document.getElementById("phone").value,password:document.getElementById("password").value,role:document.getElementById("role").value}))}
 async function verifyEmail(){const r=await post("/api/verify-email",{email:email.value,code:otp.value});token=r.token||token;show("authOut",r);if(r.token)go(2)}
 async function forgot(){show("authOut",await post("/api/forgot-password",{email:email.value}))}
 async function resetPass(){show("authOut",await post("/api/reset-password",{email:email.value,code:otp.value,new_password:newpass.value}))}
