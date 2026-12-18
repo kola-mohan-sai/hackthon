@@ -235,7 +235,7 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(data); return
         if path == "/api/health":
             return self.send_json({"ok": True, "database": DATABASE_MODE,
-                "email_configured": bool(os.getenv("SMTP_USER") and os.getenv("SMTP_PASS")),
+                "email_configured": bool(os.getenv("SMTP_USER") and os.getenv("SMTP_PASS")), "twilio_configured": bool(os.getenv("TWILIO_ACCOUNT_SID") and os.getenv("TWILIO_AUTH_TOKEN") and os.getenv("TWILIO_FROM_NUMBER")),
                 "users": len(users), "loans": len(loans), "ledger_blocks": len(ledger)})
         if path == "/api/ledger":
             return self.send_json({"blocks": ledger, "verification": verify_ledger()})
