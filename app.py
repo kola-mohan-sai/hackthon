@@ -86,12 +86,18 @@ def send_verification_email(email, code):
         smtp.starttls(); smtp.login(user, pw); smtp.send_message(msg)
     return True
 
+LAST_SMS_ERROR = ""
+
 def send_otp_sms(phone, code):
     """Real SMS via Twilio if TWILIO_ACCOUNT_SID/AUTH_TOKEN/FROM_NUMBER env vars set."""
-    sid, tok, frm = os.getenv("TWILIO_ACCOUNT_SID"), os.getenv("TWILIO_AUTH_TOKEN"), os.getenv("TWILIO_FROM_NUMBER")
+    global LAST_SMS_ERROR
+    sid = (os.getenv("TWILIO_ACCOUNT_SID") or "").strip().strip('"').strip("'")
+    tok = (os.getenv("TWILIO_AUTH_TOKEN") or "").strip().strip('"').strip("'")
+    frm = (os.getenv("TWILIO_FROM_NUMBER") or "").strip().strip('"').strip("'").replace(" ", "")
     if not (sid and tok and frm and phone):
+        LAST_SMS_ERROR = "Twilio variables missing in Render"
         return False
-    import urllib.request, urllib.parse, base64
+    import urllib.request, urllib.parse, urllib.error, base64
     to = phone if phone.startswith("+") else "+91" + phone.lstrip("0")
     data = urllib.parse.urlencode({"To": to, "From": frm,
         "Body": f"Your Smart Lending OTP is {code}. It expires in 10 minutes."}).encode()
@@ -99,8 +105,20 @@ def send_otp_sms(phone, code):
         f"https://api.twilio.com/2010-04-01/Accounts/{sid}/Messages.json", data=data)
     req.add_header("Authorization", "Basic " + base64.b64encode(f"{sid}:{tok}".encode()).decode())
     try:
-        urllib.request.urlopen(req, timeout=15); return True
-    except Exception:
+        urllib.request.urlopen(req, timeout=15)
+        LAST_SMS_ERROR = ""
+        return True
+    except urllib.error.HTTPError as e:
+        try:
+            detail = json.loads(e.read().decode())
+            LAST_SMS_ERROR = f"Twilio error {detail.get('code', e.code)}: {detail.get('message', 'SMS rejected')}"
+        except Exception:
+            LAST_SMS_ERROR = f"Twilio HTTP error {e.code}"
+        print(LAST_SMS_ERROR)
+        return False
+    except Exception as e:
+        LAST_SMS_ERROR = f"SMS connection error: {type(e).__name__}"
+        print(LAST_SMS_ERROR)
         return False
 
 def sha(s): return hashlib.sha256(s.encode()).hexdigest()
@@ -247,6 +265,8 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/health":
             return self.send_json({"ok": True, "database": DATABASE_MODE,
                 "email_configured": bool(os.getenv("SMTP_USER") and os.getenv("SMTP_PASS")), "twilio_configured": bool(os.getenv("TWILIO_ACCOUNT_SID") and os.getenv("TWILIO_AUTH_TOKEN") and os.getenv("TWILIO_FROM_NUMBER")),
+                "twilio_sid_format_ok": (os.getenv("TWILIO_ACCOUNT_SID") or "").strip().startswith("AC"),
+                "twilio_from_format_ok": (os.getenv("TWILIO_FROM_NUMBER") or "").strip().replace(" ", "").startswith("+"),
                 "users": len(users), "loans": len(loans), "ledger_blocks": len(ledger)})
         if path == "/api/ledger":
             return self.send_json({"blocks": ledger, "verification": verify_ledger()})
@@ -286,7 +306,7 @@ class Handler(BaseHTTPRequestHandler):
             sms_sent = send_otp_sms(d.get("phone",""), code)
             persist()
             if not sms_sent:
-                return self.send_json({"error": "Account created, but OTP SMS could not be sent. Check the phone number and try phone OTP login again.", "sms_sent": False}, 502)
+                return self.send_json({"error": "Account created, but OTP SMS could not be sent. " + LAST_SMS_ERROR, "sms_sent": False}, 502)
             return self.send_json({"message": f"OTP sent by SMS to {d.get('phone','')}",
                                    "sms_sent": True, "identity_proof": proof})
         if path == "/api/verify-email":
@@ -330,7 +350,7 @@ class Handler(BaseHTTPRequestHandler):
             code = f"{secrets.randbelow(900000)+100000}"
             u["otp_hash"] = sha(code); u["otp_expiry"] = int(time.time()) + 600; persist()
             if not send_otp_sms(phone, code):
-                return self.send_json({"error": "OTP SMS could not be sent. Please try again.", "sms_sent": False}, 502)
+                return self.send_json({"error": "OTP SMS could not be sent. " + LAST_SMS_ERROR, "sms_sent": False}, 502)
             return self.send_json({"message": f"OTP sent by SMS to {phone}", "sms_sent": True,
                                    "name": u["name"], "role": u["role"]})
         if path == "/api/phone-login-verify":
@@ -355,7 +375,7 @@ class Handler(BaseHTTPRequestHandler):
             u["otp_hash"] = sha(code); u["otp_expiry"] = int(time.time()) + 600; persist()
             sent = send_otp_sms(u.get("phone",""), code)
             if not sent:
-                return self.send_json({"error": "OTP SMS could not be sent. Please try again.", "sms_sent": False}, 502)
+                return self.send_json({"error": "OTP SMS could not be sent. " + LAST_SMS_ERROR, "sms_sent": False}, 502)
             return self.send_json({"message": f"OTP sent by SMS to your phone {u.get('phone','')}", "sms_sent": sent})
         if path == "/api/login":
             u = users.get(d["email"])
