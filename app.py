@@ -86,6 +86,23 @@ def send_verification_email(email, code):
         smtp.starttls(); smtp.login(user, pw); smtp.send_message(msg)
     return True
 
+def send_otp_sms(phone, code):
+    """Real SMS via Twilio if TWILIO_ACCOUNT_SID/AUTH_TOKEN/FROM_NUMBER env vars set."""
+    sid, tok, frm = os.getenv("TWILIO_ACCOUNT_SID"), os.getenv("TWILIO_AUTH_TOKEN"), os.getenv("TWILIO_FROM_NUMBER")
+    if not (sid and tok and frm and phone):
+        return False
+    import urllib.request, urllib.parse, base64
+    to = phone if phone.startswith("+") else "+91" + phone.lstrip("0")
+    data = urllib.parse.urlencode({"To": to, "From": frm,
+        "Body": f"Your Smart Lending OTP is {code}. It expires in 10 minutes."}).encode()
+    req = urllib.request.Request(
+        f"https://api.twilio.com/2010-04-01/Accounts/{sid}/Messages.json", data=data)
+    req.add_header("Authorization", "Basic " + base64.b64encode(f"{sid}:{tok}".encode()).decode())
+    try:
+        urllib.request.urlopen(req, timeout=15); return True
+    except Exception:
+        return False
+
 def sha(s): return hashlib.sha256(s.encode()).hexdigest()
 
 # ---------------- 1. Digital identity ----------------
@@ -249,7 +266,7 @@ class Handler(BaseHTTPRequestHandler):
                                  "salt": salt, "pass_hash": sha(salt + d["password"]),
                                  "phone": d.get("phone",""), "identity_proof": proof, "verified": False,
                                  "otp_hash": sha(code), "otp_expiry": int(time.time()) + 600}
-            emailed = send_verification_email(d["email"], code)
+            emailed = send_otp_sms(d.get("phone",""), code) or send_verification_email(d["email"], code)
             persist()
             resp = {"message": "Verification code sent to your email" if emailed
                     else f"OTP sent to your phone {d.get(chr(39)+chr(39)) or d.get('phone','')} (demo mode: use code shown here)",
