@@ -245,7 +245,7 @@ class Handler(BaseHTTPRequestHandler):
             code = f"{secrets.randbelow(900000)+100000}"
             users[d["email"]] = {"email": d["email"], "name": d["name"], "role": d["role"],
                                  "salt": salt, "pass_hash": sha(salt + d["password"]),
-                                 "identity_proof": proof, "verified": False,
+                                 "phone": d.get("phone",""), "identity_proof": proof, "verified": False,
                                  "otp_hash": sha(code), "otp_expiry": int(time.time()) + 600}
             emailed = send_verification_email(d["email"], code)
             persist()
