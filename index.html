@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Smart Lending & Financial Trust Platform</title>
+<style>
+body{font-family:system-ui,sans-serif;margin:0;background:#0f172a;color:#e2e8f0}
+header{padding:20px;text-align:center;background:#1e293b}
+h1{margin:0;font-size:22px} .sub{color:#94a3b8;font-size:13px}
+main{max-width:900px;margin:auto;padding:16px;display:grid;gap:16px}
+.card{background:#1e293b;border-radius:12px;padding:16px}
+input,select,button{padding:9px;margin:4px;border-radius:8px;border:1px solid #475569;background:#0f172a;color:#e2e8f0}
+button{background:#2563eb;border:0;cursor:pointer;font-weight:600}
+button.alt{background:#334155} pre{white-space:pre-wrap;font-size:12px;color:#a5b4fc}
+.loan{border:1px solid #475569;border-radius:10px;padding:12px;margin:8px 0}
+.badge{padding:2px 8px;border-radius:99px;background:#334155;font-size:12px}
+.Low{color:#4ade80}.Medium{color:#facc15}.High{color:#f87171}
+</style></head><body>
+<header><h1>🏦 Smart Lending &amp; Financial Trust Platform</h1>
+<div class="sub">AI risk scoring · Blockchain records · Smart contracts · IPFS documents · Demo data only</div></header>
+<main>
+<section class="card"><h3>1. Digital Identity — Register / Login</h3>
+<input id="name" placeholder="Name"><input id="email" placeholder="Email">
+<input id="password" type="password" placeholder="Password">
+<select id="role"><option value="borrower">Borrower</option><option value="lender">Lender</option></select>
+<button onclick="register()">Register (email code)</button><button onclick="login()">Login</button><br>
+<input id="otp" placeholder="6-digit email verification code">
+<button onclick="verifyEmail()">Verify Email</button>
+<div class="sub">Demo: borrower@demo.com / demo123 &nbsp;·&nbsp; lender@demo.com / demo123</div>
+<pre id="authOut"></pre></section>
+
+<section class="card"><h3>2. Apply for Loan (Borrower) → AI Risk Result</h3>
+<label>Monthly income ₹<input id="income" type="number" value="45000"></label>
+<label>Loan amount ₹<input id="amount" type="number" value="300000"></label>
+<label>Tenure months<input id="tenure" type="number" value="24"></label>
+<label>Employment years<input id="emp" type="number" value="3"></label>
+<label>Missed repayments<input id="missed" type="number" value="1"></label>
+<label>Debt ratio 0–1<input id="debt" type="number" step="0.05" value="0.25"></label>
+<button onclick="apply()">Submit Application</button><pre id="applyOut"></pre></section>
+
+<section class="card"><h3>3. Loans Dashboard — Lender Decision, Smart Contract, Repayment</h3>
+<button onclick="loadLoans()">Refresh Loans</button><div id="loans"></div></section>
+
+<section class="card"><h3>4. Loan Agreement → Decentralized Storage (IPFS)</h3>
+<input id="docLoan" placeholder="Loan ID e.g. LOAN-ABC123">
+<input id="docFile" type="file"><button onclick="uploadDoc()">Upload Document</button>
+<button class="alt" onclick="fetchDoc()">Retrieve by CID</button>
+<input id="cid" placeholder="CID" size="40"><pre id="docOut"></pre></section>
+
+<section class="card"><h3>5. Blockchain Ledger &amp; Tamper Detection</h3>
+<button onclick="loadLedger()">View &amp; Verify Ledger</button>
+<button class="alt" onclick="tamper()">Demo: Tamper a Record</button>
+<pre id="ledgerOut"></pre></section>
+</main>
+<script>
+let token="";
+const H=()=>({"Content-Type":"application/json","Authorization":"Bearer "+token});
+const post=async(u,b)=>{const r=await fetch(u,{method:"POST",headers:H(),body:JSON.stringify(b)});return r.json()};
+const get=async(u)=>{const r=await fetch(u,{headers:H()});return r.json()};
+const show=(id,o)=>document.getElementById(id).textContent=typeof o==="string"?o:JSON.stringify(o,null,2);
+async function register(){show("authOut",await post("/api/register",{name:name.value,email:email.value,password:password.value,role:role.value}))}
+async function verifyEmail(){show("authOut",await post("/api/verify-email",{email:email.value,code:otp.value}))}
+async function login(){const r=await post("/api/login",{email:email.value,password:password.value});token=r.token||"";show("authOut",r);loadLoans()}
+async function apply(){const r=await post("/api/loans/apply",{monthly_income:+income.value,loan_amount:+amount.value,tenure_months:+tenure.value,employment_years:+emp.value,past_repayments_missed:+missed.value,existing_debt_ratio:+debt.value});show("applyOut",r);if(r.loan)docLoan.value=r.loan.id;loadLoans()}
+async function loadLoans(){const r=await get("/api/loans");loans.innerHTML=(r.loans||[]).map(l=>`
+<div class="loan"><b>${l.id}</b> <span class="badge">${l.status}</span>
+Amount ₹${l.amount} · Outstanding ₹${l.outstanding} · Borrower ${l.borrower}<br>
+AI Risk: <b class="${l.risk.risk_category}">${l.risk.risk_category}</b>
+${JSON.stringify(l.risk.probabilities)}<br><small>Why: ${l.risk.explanation.join("; ")}</small><br>
+${l.document_cid?`Document CID: <code>${l.document_cid}</code><br>`:""}
+<button onclick="decide('${l.id}','approve')">Approve (Lender)</button>
+<button class="alt" onclick="decide('${l.id}','reject')">Reject</button>
+<button onclick="disburse('${l.id}')">Disburse (Smart Contract)</button>
+<input id="rep-${l.id}" type="number" value="50000" style="width:90px">
+<button onclick="repay('${l.id}')">Repay</button></div>`).join("")||"No loans yet / login first"}
+async function decide(id,decision){alert(JSON.stringify(await post("/api/loans/decision",{loan_id:id,decision,reason:"Reviewed AI risk report"})));loadLoans()}
+async function disburse(id){alert(JSON.stringify(await post("/api/loans/disburse",{loan_id:id})));loadLoans()}
+async function repay(id){alert(JSON.stringify(await post("/api/loans/repay",{loan_id:id,amount:+document.getElementById("rep-"+id).value})));loadLoans()}
+async function uploadDoc(){const f=docFile.files[0];if(!f)return alert("Choose a file");
+const buf=new Uint8Array(await f.arrayBuffer());let bin="";buf.forEach(b=>bin+=String.fromCharCode(b));
+const r=await post("/api/document/upload",{name:f.name,loan_id:docLoan.value,content_base64:btoa(bin)});
+cid.value=r.cid||"";show("docOut",r);loadLoans()}
+async function fetchDoc(){const r=await get("/api/document/"+cid.value);
+show("docOut",r.error?r:{cid:r.cid,name:r.name,retrieved_text:atob(r.content_base64).slice(0,300)})}
+async function loadLedger(){show("ledgerOut",await get("/api/ledger"))}
+async function tamper(){show("ledgerOut",await post("/api/ledger/tamper-demo",{}))}
+</script></body></html>

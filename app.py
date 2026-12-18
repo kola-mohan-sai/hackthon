@@ -1,0 +1,343 @@
+"""AI-Powered Blockchain-Based Smart Lending Platform (hackathon prototype).
+
+Run:  python3 ml/train_model.py   (once, trains the ML model)
+      python3 app.py              (serves http://localhost:8000)
+
+Five mandatory components:
+1. Digital identity  - register/login, roles, HMAC-signed identity proof
+2. Blockchain        - hash-linked append-only ledger + tamper detection
+3. Smart contract    - LoanContract simulation (Solidity source in contracts/)
+4. AI/ML             - trained softmax model in ml/model.json, with explanation
+5. Decentralized doc - content-addressed storage (CID = hash of content),
+                       IPFS-equivalent test setup; swap in Pinata for real IPFS
+All data is synthetic. No real money, identity or banking is involved.
+"""
+import base64, hashlib, hmac, json, math, os, secrets, smtplib, sqlite3, time
+from email.message import EmailMessage
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlparse
+
+ROOT = os.path.dirname(os.path.abspath(__file__))
+SECRET = os.getenv("SECRET_KEY", "hackathon-demo-secret-change-me").encode()
+_mp = os.path.join(ROOT, "ml", "model.json")
+if not os.path.exists(_mp): _mp = os.path.join(ROOT, "model.json")
+MODEL = json.load(open(_mp))
+LABELS = ["Low", "Medium", "High"]
+
+# ---------------- state (in-memory demo store) ----------------
+users = {}       # email -> {name, role, pass_hash, salt, identity_proof}
+sessions = {}    # token -> email
+loans = {}       # loan_id -> loan dict
+ledger = []      # hash-linked blocks
+documents = {}   # cid -> {name, size}
+os.makedirs(os.path.join(ROOT, "storage"), exist_ok=True)
+
+# ---- persistent data ----
+# If MONGODB_URI is set (MongoDB Atlas free tier), all data lives in MongoDB
+# and survives Render restarts/redeploys. Without it, local SQLite (data.db)
+# is used so the demo still runs with zero setup.
+MONGODB_URI = os.getenv("MONGODB_URI", "").strip()
+_mongo_kv = None
+if MONGODB_URI:
+    from pymongo import MongoClient
+    _client = MongoClient(MONGODB_URI, serverSelectionTimeoutMS=10000)
+    _client.admin.command("ping")  # fail fast on bad URI
+    _mongo_kv = _client[os.getenv("MONGODB_DB", "smart_lending")]["kv"]
+DATABASE_MODE = "mongodb" if _mongo_kv is not None else "sqlite"
+DB = os.path.join(ROOT, "data.db")
+def db_init():
+    con = sqlite3.connect(DB)
+    con.execute("CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT)")
+    con.commit(); return con
+def persist():
+    items = [("users", users), ("loans", loans), ("ledger", ledger), ("documents", documents)]
+    if _mongo_kv is not None:
+        for k, v in items:
+            _mongo_kv.replace_one({"_id": k}, {"_id": k, "v": json.dumps(v)}, upsert=True)
+        return
+    con = db_init()
+    for k, v in items:
+        con.execute("INSERT OR REPLACE INTO kv VALUES (?,?)", (k, json.dumps(v)))
+    con.commit(); con.close()
+def load_state():
+    if _mongo_kv is not None:
+        rows = [(d["_id"], d["v"]) for d in _mongo_kv.find({})]
+    else:
+        con = db_init(); rows = list(con.execute("SELECT k, v FROM kv")); con.close()
+    for k, v in rows:
+        data = json.loads(v)
+        if k == "users": users.update(data)
+        elif k == "loans": loans.update(data)
+        elif k == "ledger": ledger.extend(data)
+        elif k == "documents": documents.update(data)
+load_state()
+
+def send_verification_email(email, code):
+    """Real email via SMTP if configured (SMTP_HOST/USER/PASS env vars).
+    Without SMTP (hackathon demo), returns False and the code is shown on screen."""
+    host, user, pw = os.getenv("SMTP_HOST"), os.getenv("SMTP_USER"), os.getenv("SMTP_PASS")
+    if not (host and user and pw):
+        return False
+    msg = EmailMessage()
+    msg["Subject"] = "Your Smart Lending verification code"
+    msg["From"], msg["To"] = user, email
+    msg.set_content(f"Welcome to Smart Lending Platform.\nYour verification code is: {code}\nIt expires in 10 minutes.")
+    with smtplib.SMTP(host, int(os.getenv("SMTP_PORT", "587"))) as smtp:
+        smtp.starttls(); smtp.login(user, pw); smtp.send_message(msg)
+    return True
+
+def sha(s): return hashlib.sha256(s.encode()).hexdigest()
+
+# ---------------- 1. Digital identity ----------------
+def make_identity(email, name, role):
+    payload = f"{email}|{name}|{role}|{int(time.time())}"
+    sig = hmac.new(SECRET, payload.encode(), hashlib.sha256).hexdigest()
+    return {"did": "did:demo:" + sha(email)[:16], "payload": payload, "signature": sig}
+
+def verify_identity(proof):
+    expect = hmac.new(SECRET, proof["payload"].encode(), hashlib.sha256).hexdigest()
+    return hmac.compare_digest(expect, proof["signature"])
+
+# ---------------- 2. Blockchain ledger ----------------
+def add_block(event, data):
+    prev = ledger[-1]["hash"] if ledger else "GENESIS"
+    block = {"index": len(ledger), "time": int(time.time()), "event": event,
+             "data": data, "prev_hash": prev}
+    block["hash"] = sha(json.dumps(block, sort_keys=True))
+    ledger.append(block)
+    persist()
+    return block
+
+def verify_ledger():
+    prev = "GENESIS"
+    for block in ledger:
+        body = {k: block[k] for k in ("index", "time", "event", "data", "prev_hash")}
+        if block["prev_hash"] != prev or block["hash"] != sha(json.dumps(body, sort_keys=True)):
+            return {"valid": False, "broken_at_block": block["index"]}
+        prev = block["hash"]
+    return {"valid": True, "blocks": len(ledger)}
+
+# ---------------- 4. AI/ML risk model ----------------
+def assess_risk(f):
+    raw = [f["monthly_income"], f["loan_amount"], f["tenure_months"],
+           f["employment_years"], f["past_repayments_missed"], f["existing_debt_ratio"]]
+    x = [min(1, max(0, (v - lo) / (hi - lo)))
+         for v, (lo, hi) in zip(raw, MODEL["ranges"])]
+    W, b = MODEL["weights"], MODEL["bias"]
+    logits = [sum(W[c][i] * x[i] for i in range(len(x))) + b[c] for c in range(3)]
+    m = max(logits); exps = [math.exp(v - m) for v in logits]; s = sum(exps)
+    probs = [e / s for e in exps]
+    cls = max(range(3), key=lambda c: probs[c])
+    # explanation: features pushing most towards the predicted class
+    contrib = sorted(((W[cls][i] * x[i], MODEL["features"][i]) for i in range(len(x))),
+                     reverse=True)
+    reasons = []
+    nice = {"monthly_income": "monthly income level", "loan_amount": "requested loan amount",
+            "tenure_months": "loan tenure", "employment_years": "employment stability",
+            "past_repayments_missed": "past missed repayments",
+            "existing_debt_ratio": "existing debt burden"}
+    for val, name in contrib[:3]:
+        reasons.append(f"{nice[name]} ({'increases' if val > 0 else 'reduces'} risk)")
+    emi = f["loan_amount"] / max(1, f["tenure_months"])
+    if emi / max(1, f["monthly_income"]) > 0.4:
+        reasons.append("monthly instalment is high compared with income")
+    return {"risk_category": LABELS[cls],
+            "probabilities": {LABELS[i]: round(probs[i], 3) for i in range(3)},
+            "explanation": reasons, "model_accuracy": MODEL["test_accuracy"]}
+
+# ---------------- 3. Smart contract simulation ----------------
+class LoanContract:
+    """Mirrors contracts/LoanContract.sol rules."""
+    def __init__(self, loan):
+        self.loan = loan
+    def approve(self, by_role):
+        if by_role != "lender": return False, "Only lender can approve"
+        if self.loan["status"] != "PENDING": return False, "Loan is not pending"
+        self.loan["status"] = "APPROVED"; return True, "Approved by smart contract"
+    def disburse(self):
+        if self.loan["status"] != "APPROVED":
+            return False, "Disbursement blocked: loan not approved"
+        self.loan["status"] = "DISBURSED"
+        self.loan["outstanding"] = self.loan["amount"]
+        return True, f"Simulated disbursement of {self.loan['amount']} test tokens"
+    def repay(self, amount):
+        if self.loan["status"] not in ("DISBURSED", "REPAYING"):
+            return False, "Repayment blocked: loan not disbursed"
+        if amount <= 0: return False, "Repayment blocked: amount must be positive"
+        if amount > self.loan["outstanding"]:
+            return False, "Repayment blocked: amount exceeds outstanding balance"
+        self.loan["outstanding"] -= amount
+        self.loan["status"] = "CLOSED" if self.loan["outstanding"] == 0 else "REPAYING"
+        return True, f"Repayment accepted, outstanding {self.loan['outstanding']}"
+
+# ---------------- 5. Decentralized document storage ----------------
+def store_document(name, content_bytes):
+    cid = "bafy" + hashlib.sha256(content_bytes).hexdigest()[:44]  # content address
+    with open(os.path.join(ROOT, "storage", cid), "wb") as fh:
+        fh.write(content_bytes)
+    documents[cid] = {"name": name, "size": len(content_bytes),
+                      "content_base64": base64.b64encode(content_bytes).decode()}
+    return cid
+
+def fetch_document(cid):
+    if cid not in documents: return None
+    if documents[cid].get("content_base64"):
+        data = base64.b64decode(documents[cid]["content_base64"])
+    else:
+        path = os.path.join(ROOT, "storage", cid)
+        if not os.path.exists(path): return None
+        data = open(path, "rb").read()
+    # integrity: content must still hash to its CID
+    assert "bafy" + hashlib.sha256(data).hexdigest()[:44] == cid
+    return data
+
+# ---------------- HTTP API ----------------
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def send_json(self, obj, code=200):
+        body = json.dumps(obj).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body))); self.end_headers()
+        self.wfile.write(body)
+    def body(self):
+        return json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+    def current_user(self):
+        token = self.headers.get("Authorization", "").replace("Bearer ", "")
+        email = sessions.get(token)
+        return users.get(email) if email else None
+
+    def do_GET(self):
+        path = urlparse(self.path).path
+        if path in ("/", "/index.html"):
+            _ip = os.path.join(ROOT, "static", "index.html")
+            if not os.path.exists(_ip): _ip = os.path.join(ROOT, "index.html")
+            data = open(_ip, "rb").read()
+            self.send_response(200); self.send_header("Content-Type", "text/html")
+            self.send_header("Content-Length", str(len(data))); self.end_headers()
+            self.wfile.write(data); return
+        if path == "/api/health":
+            return self.send_json({"ok": True, "database": DATABASE_MODE,
+                "email_configured": bool(os.getenv("SMTP_USER") and os.getenv("SMTP_PASS")),
+                "users": len(users), "loans": len(loans), "ledger_blocks": len(ledger)})
+        if path == "/api/ledger":
+            return self.send_json({"blocks": ledger, "verification": verify_ledger()})
+        if path == "/api/loans":
+            user = self.current_user()
+            if not user: return self.send_json({"error": "login required"}, 401)
+            visible = [l for l in loans.values()
+                       if user["role"] == "lender" or l["borrower"] == user["email"]]
+            return self.send_json({"loans": visible})
+        if path.startswith("/api/document/"):
+            cid = path.split("/")[-1]; data = fetch_document(cid)
+            if data is None: return self.send_json({"error": "document not found"}, 404)
+            return self.send_json({"cid": cid, "name": documents[cid]["name"],
+                                   "content_base64": base64.b64encode(data).decode()})
+        return self.send_json({"error": "not found"}, 404)
+
+    def do_POST(self):
+        path = urlparse(self.path).path
+        d = self.body()
+        if path == "/api/register":
+            if d["email"] in users: return self.send_json({"error": "already registered"}, 400)
+            salt = secrets.token_hex(8)
+            proof = make_identity(d["email"], d["name"], d["role"])
+            code = f"{secrets.randbelow(900000)+100000}"
+            users[d["email"]] = {"email": d["email"], "name": d["name"], "role": d["role"],
+                                 "salt": salt, "pass_hash": sha(salt + d["password"]),
+                                 "identity_proof": proof, "verified": False,
+                                 "otp_hash": sha(code), "otp_expiry": int(time.time()) + 600}
+            emailed = send_verification_email(d["email"], code)
+            persist()
+            resp = {"message": "Verification code sent to your email" if emailed
+                    else "Demo mode (no SMTP configured): use the code shown here",
+                    "email_sent": emailed, "identity_proof": proof}
+            if not emailed: resp["demo_verification_code"] = code
+            return self.send_json(resp)
+        if path == "/api/verify-email":
+            u = users.get(d["email"])
+            if not u: return self.send_json({"error": "email not registered"}, 404)
+            if int(time.time()) > u.get("otp_expiry", 0):
+                return self.send_json({"error": "code expired, register again"}, 400)
+            if sha(str(d["code"])) != u.get("otp_hash"):
+                return self.send_json({"error": "wrong verification code"}, 400)
+            u["verified"] = True; persist()
+            add_block("EMAIL_VERIFIED", {"did": u["identity_proof"]["did"], "role": u["role"]})
+            return self.send_json({"message": "Email verified. Now login.",
+                                   "identity_proof": u["identity_proof"]})
+        if path == "/api/login":
+            u = users.get(d["email"])
+            if not u or u["pass_hash"] != sha(u["salt"] + d["password"]):
+                return self.send_json({"error": "invalid login"}, 401)
+            if not u.get("verified"):
+                return self.send_json({"error": "email not verified yet"}, 403)
+            token = secrets.token_hex(16); sessions[token] = d["email"]
+            return self.send_json({"token": token, "name": u["name"], "role": u["role"],
+                                   "identity_proof": u["identity_proof"]})
+        user = self.current_user()
+        if not user: return self.send_json({"error": "login required"}, 401)
+
+        if path == "/api/loans/apply":
+            if user["role"] != "borrower":
+                return self.send_json({"error": "only borrowers can apply"}, 403)
+            risk = assess_risk(d)
+            loan_id = "LOAN-" + secrets.token_hex(3).upper()
+            loan = {"id": loan_id, "borrower": user["email"], "amount": d["loan_amount"],
+                    "tenure_months": d["tenure_months"], "status": "PENDING",
+                    "outstanding": 0, "risk": risk, "document_cid": None, "decision_reason": ""}
+            loans[loan_id] = loan
+            add_block("LOAN_APPLICATION", {"loan": loan_id, "amount": d["loan_amount"]})
+            add_block("AI_RISK_RESULT", {"loan": loan_id, "risk": risk["risk_category"],
+                                         "probabilities": risk["probabilities"]})
+            return self.send_json({"loan": loan})
+        if path == "/api/loans/decision":
+            loan = loans.get(d["loan_id"])
+            if not loan: return self.send_json({"error": "loan not found"}, 404)
+            if d["decision"] == "approve":
+                ok, msg = LoanContract(loan).approve(user["role"])
+            else:
+                ok, msg = (user["role"] == "lender" and loan["status"] == "PENDING"), "Rejected"
+                if ok: loan["status"] = "REJECTED"
+            loan["decision_reason"] = d.get("reason", "")
+            add_block("LENDER_DECISION", {"loan": loan["id"], "decision": d["decision"],
+                                          "reason": loan["decision_reason"], "ok": ok})
+            return self.send_json({"ok": ok, "message": msg, "loan": loan})
+        if path == "/api/loans/disburse":
+            loan = loans.get(d["loan_id"])
+            ok, msg = LoanContract(loan).disburse()
+            add_block("DISBURSEMENT", {"loan": loan["id"], "ok": ok, "message": msg})
+            return self.send_json({"ok": ok, "message": msg, "loan": loan})
+        if path == "/api/loans/repay":
+            loan = loans.get(d["loan_id"])
+            ok, msg = LoanContract(loan).repay(float(d["amount"]))
+            add_block("REPAYMENT", {"loan": loan["id"], "amount": d["amount"],
+                                    "ok": ok, "message": msg})
+            return self.send_json({"ok": ok, "message": msg, "loan": loan})
+        if path == "/api/document/upload":
+            content = base64.b64decode(d["content_base64"])
+            cid = store_document(d["name"], content)
+            if d.get("loan_id") in loans: loans[d["loan_id"]]["document_cid"] = cid
+            add_block("DOCUMENT_STORED", {"cid": cid, "name": d["name"],
+                                          "loan": d.get("loan_id")})
+            return self.send_json({"cid": cid, "name": d["name"], "size": len(content)})
+        if path == "/api/ledger/tamper-demo":
+            if len(ledger) < 2: return self.send_json({"error": "need 2+ blocks"}, 400)
+            ledger[1]["data"] = {"tampered": True}   # simulate an attacker edit
+            result = verify_ledger()
+            return self.send_json({"message": "Block 1 was secretly edited",
+                                   "verification": result})
+        return self.send_json({"error": "not found"}, 404)
+
+if __name__ == "__main__":
+    # demo accounts so judges can log in immediately
+    for email, name, role in [("borrower@demo.com", "Demo Borrower", "borrower"),
+                              ("lender@demo.com", "Demo Lender", "lender")]:
+        salt = secrets.token_hex(8)
+        users[email] = {"email": email, "name": name, "role": role, "salt": salt,
+                        "pass_hash": sha(salt + "demo123"),
+                        "identity_proof": make_identity(email, name, role), "verified": True}
+    persist()
+    if not ledger: add_block("PLATFORM_STARTED", {"note": "Smart Lending demo ledger"})
+    print("Smart Lending Platform running at http://localhost:8000")
+    print("Demo logins: borrower@demo.com / demo123   lender@demo.com / demo123")
+    ThreadingHTTPServer(("0.0.0.0", int(os.getenv("PORT", "8000"))), Handler).serve_forever()
