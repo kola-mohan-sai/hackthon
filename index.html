@@ -65,7 +65,14 @@ small{color:#94a3b8} code{word-break:break-all;color:#93c5fd}
 <div><b>1 Identity</b>Borrower & lender login</div><div><b>2 Apply</b>Income, amount, tenure</div>
 <div><b>3 AI Risk</b>Score + reasons</div><div><b>4 Decision</b>Approve / reject</div>
 <div><b>5 Contract</b>Disburse & repay</div><div><b>6 IPFS</b>Agreement CID</div>
-<div><b>7 Blockchain</b>Timeline & verify</div></div><main>
+<div><b>7 Blockchain</b>Timeline & verify</div></div><div class="summary" style="max-width:868px;margin:14px auto 0">
+<b id="currentUser">Opening demo identity...</b><br>
+<small>No login needed. Switch role for demonstration:</small><br>
+<button onclick="demoLogin('borrower@demo.com')">Borrower</button>
+<button onclick="demoLogin('lender@demo.com')">Lender</button>
+<button onclick="demoLogin('admin@demo.com')">Admin</button>
+<button onclick="demoLogin('auditor@demo.com')">Auditor</button>
+</div><main>
 <section class="card" id="page1">
 <h3>🔐 Welcome to Smart Lending</h3>
 <div class="sub" style="text-align:center">Login easily with Gmail OTP</div>
@@ -183,19 +190,19 @@ small{color:#94a3b8} code{word-break:break-all;color:#93c5fd}
 </main>
 <script>
 let token="", currentRole="", lastLoanId="";
-const LABELS=['1 Login', '2 Apply + AI', '3 Dashboard', '4 Documents', '5 Blockchain', '6 Admin'];
+const LABELS=['1 Identity', '2 Apply + AI', '3 Dashboard', '4 Documents', '5 Blockchain', '6 Admin'];
 function go(n){document.querySelectorAll("section.card").forEach((s,i)=>s.classList.toggle("on",i===n-1));
 document.querySelectorAll("#steps button").forEach((b,i)=>b.classList.toggle("on",i===n-1));
 window.scrollTo(0,0);if(n===3)loadLoans()}
 document.getElementById("steps").innerHTML=LABELS.map((l,i)=>`<button onclick="go(${i+1})">${l}</button>`).join("");
-go(1);updateEmi();
+go(2);updateEmi();
 const money=n=>"₹"+Number(n||0).toLocaleString("en-IN");
 function box(id,text,type="info"){const e=document.getElementById(id);e.textContent=text;e.className="msgBox "+type}
 function updateEmi(){const a=+document.getElementById("amount").value||0,t=+document.getElementById("tenure").value||1,i=+document.getElementById("income").value||1;
 document.getElementById("emiBox").innerHTML=`<b>Estimated monthly EMI:</b> ${money(Math.round(a/t))}<br><small>EMI is ${Math.round((a/t)/i*100)}% of monthly income. Sample data only.</small>`}
 async function demoLogin(email){const r=await post("/api/login",{email,password:"demo123"});
 if(r.error)return authMessage(r.error,"err");
-token=r.token;currentRole=r.role;authMessage(`Logged in as ${r.name} (${r.role}). Identity proof: ${r.identity_proof.did}`,"ok");
+token=r.token;currentRole=r.role;document.getElementById("currentUser").textContent=`Demo identity: ${r.name} · Role: ${r.role} · ${r.identity_proof.did}`;authMessage(`Logged in as ${r.name} (${r.role}). Identity proof: ${r.identity_proof.did}`,"ok");
 loadLoans();setTimeout(()=>go(r.role==="borrower"?2:r.role==="auditor"||r.role==="admin"?3:3),700)}
 const H=()=>({"Content-Type":"application/json","Authorization":"Bearer "+token});
 const post=async(u,b)=>{const r=await fetch(u,{method:"POST",headers:H(),body:JSON.stringify(b)});return r.json()};
@@ -341,4 +348,5 @@ renderLedger(r)}
 async function tamper(){const r=await post("/api/ledger/tamper-demo",{});
 if(r.error)return box("ledgerMsg",r.error,"err");
 box("ledgerMsg",`${r.message}. Detection result: broken at block ${r.verification.broken_at_block}. Real ledger valid: ${r.real_ledger.valid}.`,"err")}
+demoLogin("borrower@demo.com");
 </script></body></html>
